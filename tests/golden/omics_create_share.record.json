@@ -1,0 +1,19 @@
+{
+  "id": "omics/create-share.rst#0",
+  "source": {"repo": "aws/aws-cli", "sha": "f3362d8", "line": 5},
+  "target": "awscli==1.46.3",
+  "kind": "command",
+  "code": "aws omics create-share --resource-arn \"arn:aws:omics:...\" --principal-subscriber \"123456789012\" --name \"my_Share-123\"",
+  "facts": {"placeholders": ["555555555555", "123456789012"], "files": [], "output_keys": ["shareId", "name", "status"]},
+  "run": {"level": "V1", "outcome": "rejected_unknown_option", "error": "Unknown options: --name, my_Share-123"},
+  "triage": {"class": "doc_bug", "classify_score": null, "decide_p": null},
+  "evidence": ["omics CreateShare input: resourceArn, principalSubscriber, shareName"],
+  "fix": {
+    "code": "... --share-name \"my_Share-123\"",
+    "level": "V1",
+    "request": "CreateShare(resourceArn, principalSubscriber, shareName)",
+    "output_keys": ["shareId", "shareName", "status"],
+    "intent_p": null,
+    "approved_by": null
+  }
+}
