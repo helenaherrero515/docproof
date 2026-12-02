@@ -1,0 +1,20 @@
+# The single list of what the repair agent may do. See docs/SAFETY.md.
+# Read by docproof.agent.policy; every guard fails closed.
+
+sandbox:
+  v0_v1_network: none
+  v2_network: emulator-only     # moto on :5000, nothing else
+  timeout_seconds: 20
+  credentials: dummy
+
+deny:
+  - regex: '\brm\s+-rf\b'
+  - regex: 'curl[^|]*\|\s*(ba)?sh'
+  - aws_outside_emulator: ['iam:*', 'organizations:*', 's3:DeleteBucket']
+  - endpoint_override_removed: true
+
+ask:
+  - tools: ['open_pr', 'push_branch']
+  - level: V3
+
+audit_log: audit/actions.jsonl
