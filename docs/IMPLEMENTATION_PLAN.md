@@ -1,0 +1,90 @@
+# Implementation plan
+
+Four build days, then a buffer day: December 3 to 7, 2026. Each day ends with an exit check; if the check fails by evening, that day's cut line applies instead of a late night.
+
+What to build is in [PRD.md](PRD.md); how it fits together is in [ARCHITECTURE.md](ARCHITECTURE.md) and [ORCHESTRATION.md](ORCHESTRATION.md).
+
+## Current state
+
+**Scaffold only.** The repository has the package layout, the snippet schema, `policy.yaml`, the sandbox Dockerfile, the pilot scripts with their raw results, the golden cases and CI. Every module under `docproof/` is a stub with a docstring that states its job. The four CLI commands exist and exit with "not implemented yet".
+
+Update this section whenever a day's exit check passes.
+
+## Day by day
+
+| Day | Build | Exit check by end of day | Cut line if behind |
+| --- | --- | --- | --- |
+| Thu Dec 3 | Accounts: SIE (US-region key), Anthropic credits, public repo with LICENSE and the README lines. Repo skeleton, Docker sandbox, Markdown and RST ingest, the V0 and V1 runner (port the pilot scripts), golden tests from the 21 pilot cases. Smoke-test every SIE call and note which models are on Serverless | `docproof scan` reproduces the pilot's counts on the same 800-command sample, and every SIE call returns | Markdown and RST only; notebooks wait |
+| Fri Dec 4 | Triage (rules first, then Classify and Decide); the retrieval index over service models and help text; the output-shape check; the repair agent with its four tools; `policy.yaml`, the guard hook and the audit log | Demo cases 1 and 2 are fixed end to end at V1, with audit lines | Drop dense vectors and keep SPLADE plus the reranker |
+| Sat Dec 5 | Verify step and intent check; approval prompt and PR to a fork; PDF ingest through Docling; Moto for V2; pick the case 3 tutorial; first 100 hand labels; fill in the Kiro RSVP form | Case 3 runs from PDF to PR; one blocked action and one "not sure" show in the audit log | If Docling misbehaves, feed case 3 from the tutorial's HTML and say so in the README |
+| Sun Dec 6 | The other 100 labels; branch-drift backtest; arms A0, A1 and A2; metrics with intervals; HTML report; README with the four lines, permission line, numbers and closest product; record the video | `docproof eval` regenerates the README table and a video draft exists | Run the ablation on 30 bugs instead of 60, intervals included |
+| Mon Dec 7 | Buffer: fix what recording exposed, re-record if needed, confirm the cutoff hour, submit | Submitted with hours to spare | Ship what works; the README says plainly what isn't done |
+
+Solo, the table order is also the priority order. With a teammate, split it as described in [ORCHESTRATION.md](ORCHESTRATION.md#build-orchestration).
+
+## Task checklist
+
+### Day 1, Thu Dec 3: skeleton, sandbox, V0 and V1
+
+- [x] Public repo with LICENSE and the README's four lines and permission line
+- [x] Repo skeleton: package layout, schema, `policy.yaml`, CI
+- [x] Golden cases from the 21 pilot rejections, with expected classes
+- [ ] SIE account with a US-region key; Anthropic credits
+- [ ] Build the sandbox image and confirm `--network none` runs (`docker/sandbox.Dockerfile`)
+- [ ] `ingest/rst.py` and `ingest/markdown.py`: every code block in the inventory with file, line and language (FR-1)
+- [ ] `extract/shell.py`: bashlex parsing, replacing the pilot's regex (removes the 2 harness artifacts)
+- [ ] `sandbox/runner.py` and `sandbox/levels.py`: V0 and V1, ported from `pilot/run_examples.py` (FR-4)
+- [ ] `triage/rules.py`: first rules, including "Blob values must be a path to a file" means `needs_fixture`
+- [ ] `docproof scan` end to end on the pinned 800-command sample
+- [ ] Smoke-test every SIE call; record which models are on Serverless in [DECISIONS.md](DECISIONS.md)
+- [ ] Confirm the Agent SDK surface: `create_sdk_mcp_server`, `HookMatcher(on_failure="block")`
+
+### Day 2, Fri Dec 4: triage, retrieval, repair, safety
+
+- [ ] `sie.py`: retries, 429 backoff with `Retry-After`, caching
+- [ ] `triage/classify.py`: Classify, then Decide for scores under 0.6 (FR-5)
+- [ ] `retrieve/sources/aws.py`: chunks from service models, help text, migration guide, changelog
+- [ ] `retrieve/index.py` and `retrieve/rerank.py` (FR-6)
+- [ ] `verify/shape.py`: documented output keys against the service model
+- [ ] `agent/policy.py`, `agent/audit.py`: `policy.check`, append-only log (SR-1, SR-3, SR-6)
+- [ ] `agent/tools.py`, `agent/repair.py`: four tools, the guard hook, at most 3 attempts (FR-7)
+- [ ] Demo cases 1 (omics) and 2 (lakeformation) fixed end to end at V1
+
+### Day 3, Sat Dec 5: verify, approval, PDF, V2
+
+- [ ] `verify/rerun.py`, `verify/intent.py` (FR-8)
+- [ ] Approval prompt; `report/pr.py` to a fork (FR-10, SR-2)
+- [ ] `ingest/pdf.py` through SIE Docling
+- [ ] `sandbox/moto.py`: emulator-only network for V2
+- [ ] Pick the case 3 tutorial (a public 2019-era AWS tutorial as PDF)
+- [ ] Planted injection line and Guard screen (SR-5)
+- [ ] First 100 hand labels with `docproof label`
+- [ ] Kiro RSVP form (closes December 5)
+
+### Day 4, Sun Dec 6: evaluation, report, README, video
+
+- [ ] The other 100 labels; tune thresholds
+- [ ] `eval/backtest.py`: branch-drift pairs
+- [ ] `eval/ablate.py`: arms A0, A1, A2
+- [ ] `eval/metrics.py`: every metric with Wilson intervals (FR-11)
+- [ ] `report/json_report.py`, `report/html.py` (FR-9)
+- [ ] README: numbers, ablation table, SIE models and where each runs, closest product
+- [ ] Record the four-minute video ([DEMO.md](DEMO.md))
+
+### Day 5, Mon Dec 7: buffer and submit
+
+- [ ] Fix what recording exposed; re-record if needed
+- [ ] Confirm the cutoff hour and time zone
+- [ ] Submission checklist in [DEMO.md](DEMO.md#submission-checklist) complete
+- [ ] Submit with hours to spare
+
+## After the deadline
+
+| Release | Date | Scope |
+| --- | --- | --- |
+| v0.2 | Dec 12, mentoring | Fixtures (FR-3), version matrix (FR-12), PDF polish, a GitHub Action wrapper |
+| v0.3 | Dec 20, final judging | One or two reviewed upstream PRs, Claude model-ID checks (FR-13), a full 7,049-command scan |
+
+## Budget
+
+The $20 SIE starter credit, roughly $10 to $30 of Claude API usage, and free Moto. A repair attempt with Sonnet 5.5 at about 6,000 input and 800 output tokens costs about 2 cents. A full evaluation is roughly $11 to $27.
