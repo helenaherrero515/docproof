@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docproof"
+description = "Find broken code in docs, fix it, and prove each fix by running it in a sandbox."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = [
+    "PyYAML>=6",
+    "jsonschema>=4.18",
+    "bashlex>=0.18",
+]
+
+[project.optional-dependencies]
+# The repair agent. on_failure="block" on hook matchers needs 0.2.177 or later.
+agent = ["claude-agent-sdk>=0.2.177"]
+# Superlinked Inference Engine client. Package name to be confirmed, see docs/DECISIONS.md.
+sie = ["sie-sdk"]
+# AWS emulator for V2 runs.
+emulator = ["moto[server]>=5"]
+dev = ["pytest>=7.4", "ruff>=0.6"]
+
+[project.scripts]
+docproof = "docproof.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "docproof.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["docproof*"]
+
+[tool.setuptools.package-data]
+docproof = ["schemas/*.json", "eval/manifests/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# The pilot scripts are kept exactly as they were run.
+extend-exclude = ["pilot"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
