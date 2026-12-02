@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/helenaherrero515/infer-ae/docproof/schemas/snippet.schema.json",
+  "title": "DocProof snippet record",
+  "description": "One snippet as it travels through the pipeline. Each stage adds its own section. See docs/DATA_MODEL.md.",
+  "type": "object",
+  "required": ["id", "source", "target", "kind", "code"],
+  "properties": {
+    "id": {
+      "description": "<file>#<index of the block in the file>",
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "required": ["line"],
+      "properties": {
+        "repo": {"type": "string"},
+        "sha": {"type": "string"},
+        "file": {"type": "string"},
+        "line": {"type": "integer", "minimum": 1}
+      }
+    },
+    "target": {
+      "description": "Pinned tool version the doc must work with, for example awscli==1.46.3",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {"enum": ["command", "config", "output", "pseudo-code"]},
+    "language": {"type": "string"},
+    "code": {"type": "string"},
+    "facts": {
+      "type": "object",
+      "properties": {
+        "placeholders": {"type": "array", "items": {"type": "string"}},
+        "files": {"type": "array", "items": {"type": "string"}},
+        "output_keys": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["level", "outcome"],
+      "properties": {
+        "level": {"$ref": "#/$defs/level"},
+        "outcome": {"type": "string"},
+        "error": {"type": "string"}
+      }
+    },
+    "triage": {
+      "type": "object",
+      "required": ["class"],
+      "properties": {
+        "class": {
+          "enum": [
+            "doc_bug",
+            "placeholder",
+            "needs_fixture",
+            "emulator_gap",
+            "environment_or_harness",
+            "needs_credentials"
+          ]
+        },
+        "classify_score": {"$ref": "#/$defs/probability"},
+        "decide_p": {"$ref": "#/$defs/probability"}
+      }
+    },
+    "evidence": {"type": "array", "items": {"type": "string"}},
+    "fix": {
+      "type": "object",
+      "required": ["code", "level"],
+      "properties": {
+        "code": {"type": "string"},
+        "level": {"$ref": "#/$defs/level"},
+        "request": {"type": "string"},
+        "output_keys": {"type": "array", "items": {"type": "string"}},
+        "intent_p": {"$ref": "#/$defs/probability"},
+        "approved_by": {"type": ["string", "null"]}
+      }
+    }
+  },
+  "$defs": {
+    "level": {"enum": ["V0", "V1", "V2", "V3"]},
+    "probability": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+  }
+}

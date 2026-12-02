@@ -1,0 +1,25 @@
+# Corpus manifest: the AWS CLI v1 example tree the pilot ran on.
+# The repo stores manifests, never copies of the docs. See docs/EVALUATION.md.
+
+name: aws-cli-v1
+repo: https://github.com/aws/aws-cli
+branch: develop
+sha: f3362d8
+docs_path: awscli/examples
+format: rst
+
+tools:
+  awscli: "1.46.3"
+  botocore: "1.43.62"
+
+sample:
+  seed: 7
+  size: 800          # of 7,049 commands
+  results: pilot/v1_sample.jsonl
+
+# The other side of the branch-drift backtest. The v2 CLI version is not pinned yet.
+drift_pair:
+  branch: v2
+  sha: 8bcc298
+  tools:
+    awscli: null
