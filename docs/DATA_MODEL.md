@@ -1,0 +1,96 @@
+# Data model
+
+Four data shapes carry the whole system: the snippet record, the audit line, the corpus manifest and the label file. The snippet record is the contract between every pipeline stage and between the two workstreams described in [ORCHESTRATION.md](ORCHESTRATION.md#build-orchestration).
+
+## Snippet record
+
+Each snippet travels as one JSON record that every stage adds to. The schema is [`docproof/schemas/snippet.schema.json`](../docproof/schemas/snippet.schema.json); every record must validate against it (FR-2).
+
+This is the real omics case from the pilot. The scores stay null until a run fills them in:
+
+```json
+{
+  "id": "omics/create-share.rst#0",
+  "source": {"repo": "aws/aws-cli", "sha": "f3362d8", "line": 5},
+  "target": "awscli==1.46.3",
+  "kind": "command",
+  "code": "aws omics create-share --resource-arn \"arn:aws:omics:...\" --principal-subscriber \"123456789012\" --name \"my_Share-123\"",
+  "facts": {"placeholders": ["555555555555", "123456789012"], "files": [], "output_keys": ["shareId", "name", "status"]},
+  "run": {"level": "V1", "outcome": "rejected_unknown_option", "error": "Unknown options: --name, my_Share-123"},
+  "triage": {"class": "doc_bug", "classify_score": null, "decide_p": null},
+  "evidence": ["omics CreateShare input: resourceArn, principalSubscriber, shareName"],
+  "fix": {
+    "code": "... --share-name \"my_Share-123\"",
+    "level": "V1",
+    "request": "CreateShare(resourceArn, principalSubscriber, shareName)",
+    "output_keys": ["shareId", "shareName", "status"],
+    "intent_p": null,
+    "approved_by": null
+  }
+}
+```
+
+The same record lives in [`tests/golden/omics_create_share.record.json`](../tests/golden/omics_create_share.record.json) and is validated against the schema in the test suite.
+
+### Who writes what
+
+| Section | Written by | Fields |
+| --- | --- | --- |
+| `id`, `source`, `target`, `kind`, `code`, `language` | `ingest` | `id` is `<file>#<index of the block in the file>`. `target` is a pinned tool version such as `awscli==1.46.3` |
+| `facts` | `extract` | `placeholders`, `files`, `output_keys`, plus prerequisites and env vars as they are added |
+| `run` | `sandbox` | `level` reached, `outcome`, `error`, and later exit code, duration and warnings |
+| `triage` | `triage` | `class`, `classify_score` (SIE Classify), `decide_p` (SIE Decide) |
+| `evidence` | `retrieve` | The top chunks handed to the repair agent |
+| `fix` | `agent`, then `verify` | `code`, `level` verified, `request` (the botocore request line), `output_keys`, `intent_p` (SIE Decide), `approved_by` |
+
+A stage only writes its own section. A missing section means the stage has not run or did not apply (a snippet that passes V1 has no `triage`, `evidence` or `fix`).
+
+### Enumerations
+
+**`kind`** (FR-2): `command`, `config`, `output`, `pseudo-code`. Only `command` snippets are executed.
+
+**Level** (see [ARCHITECTURE.md](ARCHITECTURE.md#verification-levels)): `V0`, `V1`, `V2`, `V3`.
+
+**`triage.class`** (FR-5), six classes:
+
+| Value | Meaning | Next step |
+| --- | --- | --- |
+| `doc_bug` | The doc is wrong for its target version | Repair |
+| `placeholder` | A placeholder value fails the schema (for example an ID that is too short) | Report, low severity |
+| `needs_fixture` | The command needs a local file or resource that the sandbox does not have | Create the fixture and rerun (FR-3) |
+| `emulator_gap` | The emulator lacks the API | Stop at V1 and say so |
+| `environment_or_harness` | The failure comes from the sandbox or the parser, not the doc | Fix the harness, never the doc |
+| `needs_credentials` | Only a real account can run it | V3, waits for approval |
+
+**`run.outcome`** is a free string because each level and tool has its own outcomes. The V1 AWS CLI outcomes inherited from the pilot are:
+
+`accepted_by_cli`, `rejected_unknown_option`, `rejected_unknown_command`, `rejected_param_validation`, `rejected_missing_required`, `rejected_binary_format`, `rejected_malformed_value`, `rejected_argument_syntax`, `needs_local_file`, `exit_zero_no_network`, `timeout`, `other`, `skipped_shell_features`, `skipped_unparseable_quotes`, `skipped_not_aws`.
+
+An outcome is what the tool said; a class is what it means. The mapping is not one to one (see the table in [RESEARCH.md](RESEARCH.md#raw-harness-labels-versus-hand-triage)), which is why triage exists.
+
+## Audit line
+
+`audit/actions.jsonl` is append-only, one JSON object per tool call (SR-6):
+
+| Field | Content |
+| --- | --- |
+| `time` | UTC timestamp |
+| `tool` | Tool name, for example `mcp__docproof__run_snippet` |
+| `args_hash` | Hash of the tool arguments |
+| `decision` | `allow`, `deny` or `ask` |
+| `reason` | Why, for deny and ask |
+| `approver` | Who answered an `ask`, and when |
+| `result` | Outcome of the call |
+| `cost` | Tokens and dollars attributed to the call |
+
+## Corpus manifest
+
+A YAML file per corpus in `docproof/eval/manifests/` pins the repo URL, commit SHA, docs path, tool versions and the sample seed, so a run can be reproduced (NFR-3). See [`aws-cli-v1.yaml`](../docproof/eval/manifests/aws-cli-v1.yaml).
+
+## Label file
+
+`docproof label` writes a CSV with one row per sampled failure: snippet id, class, and doc bug yes or no. 200 rows form the triage answer key used in [EVALUATION.md](EVALUATION.md).
+
+## Golden cases
+
+[`tests/golden/pilot_rejected.jsonl`](../tests/golden/pilot_rejected.jsonl) holds the 21 commands the pilot's CLI check rejected, each with an `expected_class`. A parser change that brings back a false alarm must fail CI.
