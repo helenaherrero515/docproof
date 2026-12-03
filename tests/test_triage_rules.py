@@ -280,3 +280,75 @@ NOT_CERTAIN = {
 @pytest.mark.parametrize("case", NOT_CERTAIN.values(), ids=NOT_CERTAIN.keys())
 def test_rules_do_not_overreach(case):
     assert classify(case) is None
+
+
+# --- the rule that reads the operation's parameter list -------------------------------------
+
+OMICS = next(row for row in GOLDEN if row["id"] == "omics/create-share.rst#0")
+LAMBDA = next(row for row in GOLDEN if row["id"] == "lambda/invoke.rst#1")
+
+
+def lookup_saying(unknown, other_version=(), status="ok"):
+    def lookup(argv):
+        assert argv[0] == "aws"
+        return {
+            "status": status,
+            "unknown_options": list(unknown),
+            "other_version_options": list(other_version),
+        }
+
+    return lookup
+
+
+def test_an_option_the_run_and_the_model_both_reject_is_a_doc_bug():
+    result = classify(from_row(OMICS), lookup_saying(["--name"]))
+    assert result == {
+        "class": "doc_bug",
+        "classify_score": None,
+        "decide_p": None,
+        "rule": "option_not_in_model",
+    }
+
+
+def test_without_a_lookup_an_unknown_option_stays_undecided():
+    assert classify(from_row(OMICS)) is None
+    assert classify(from_row(OMICS), None) is None
+
+
+def test_an_option_of_another_cli_version_is_left_to_a_person():
+    lookup = lookup_saying(["--cli-binary-format"], other_version=["--cli-binary-format"])
+    assert classify(from_row(LAMBDA), lookup) is None
+
+
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        # The model knows every option: what the CLI rejected was not an option.
+        lookup_saying([]),
+        # The model and the run disagree about which option is wrong.
+        lookup_saying(["--principal-subscriber"]),
+        lookup_saying(["--name", "--resource-arn"]),
+        # No modeled operation to check against.
+        lookup_saying(["--name"], status="custom_command"),
+        lookup_saying(["--name"], status="unknown_operation"),
+    ],
+)
+def test_the_rule_needs_the_run_and_the_model_to_agree(lookup):
+    assert classify(from_row(OMICS), lookup) is None
+
+
+def test_a_lookup_that_fails_decides_nothing():
+    def broken(argv):
+        raise RuntimeError("no models")
+
+    assert classify(from_row(OMICS), broken) is None
+
+
+def test_the_lookup_never_overrides_an_earlier_rule_or_a_passing_run():
+    everything = lookup_saying(["--name", "--anything"])
+    for row in GOLDEN:
+        before, after = classify(from_row(row)), classify(from_row(row), everything)
+        if before is not None:
+            assert after == before
+    passed = record("aws omics create-share --name x", "accepted_by_cli", "")
+    assert classify(passed, everything) is None

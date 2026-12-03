@@ -15,16 +15,33 @@ Rules, in order:
 - ``slash_continuation``: the only unknown options are ``/``, written at the end of a
   line where ``\\`` was meant: ``doc_bug``.
 
+- ``option_not_in_model``: the CLI reported unknown options, and the operation's own
+  parameter list (the ``lookup`` passed to ``classify``) has no option for one or more of
+  the ``--`` tokens the snippet uses: ``doc_bug``. Needs two witnesses, the run and the
+  model, and does not fire when one of those options exists in another CLI version.
+
 Left undecided on purpose:
 
 - ``^`` continuations. A ``^`` block is correct in Windows cmd, and whether the page
   presents it as a Windows example is in the prose, which a rule here cannot see.
-- Any other unknown option. An option the doc got wrong and one the parser cut wrong
-  give the same error; telling them apart needs the operation's parameter list.
+- Unknown options that are not ``--`` tokens (a value with a space in it, a block that
+  swallowed the next paragraph), and any unknown option when no ``lookup`` is given. An
+  option the doc got wrong and one the parser cut wrong give the same error; telling
+  them apart needs the operation's parameter list.
+- An option that only another CLI version has (``--cli-binary-format``). The doc may be
+  right for that version, and which version a page targets is a question for a person.
 - Invalid JSON. It can be a doc error, an elision such as ``...`` or a damaged block.
 """
 
 import re
+from collections.abc import Callable, Sequence
+
+from docproof.extract import shell
+
+# argv -> what the tool's own parameter lists say about the command: a dict with
+# "status" ("ok" when the operation is known), "unknown_options" and
+# "other_version_options". `docproof.retrieve.sources.aws.inspect_command` is one.
+Lookup = Callable[[Sequence[str]], dict]
 
 CLASSES = (
     "doc_bug",
@@ -89,6 +106,24 @@ def _slash_continuation(code: str, error: str) -> bool:
     return bool(_SLASH_BEFORE_OPTION.search(code))
 
 
+def _option_not_in_model(code: str, error: str, lookup: Lookup | None) -> bool:
+    """True when the run and the parameter list agree that an option does not exist."""
+    reported = _UNKNOWN_OPTIONS.findall(error)
+    if lookup is None or not reported:
+        return False
+    command = shell.parse(code)
+    if command.skip or not command.argv:
+        return False
+    try:
+        found = lookup(command.argv)
+    except Exception:
+        return False  # a broken lookup decides nothing
+    unknown = found.get("unknown_options") or []
+    if found.get("status") != "ok" or not unknown or found.get("other_version_options"):
+        return False
+    return set(unknown) <= set(reported[-1].strip().split(", "))
+
+
 # (rule id, class, test). Order matters only for the rule id reported: no two rules
 # match the same error.
 _RULES = (
@@ -99,10 +134,11 @@ _RULES = (
 )
 
 
-def classify(record: dict) -> dict | None:
+def classify(record: dict, lookup: Lookup | None = None) -> dict | None:
     """Return the record's triage section, or None when no rule is certain.
 
-    Reads record["code"] and record["run"] ({"level", "outcome", "error"}).
+    Reads record["code"] and record["run"] ({"level", "outcome", "error"}). `lookup`
+    answers from the tool's parameter lists; without it `option_not_in_model` never fires.
     Returns {"class": <one of CLASSES>, "classify_score": None, "decide_p": None,
              "rule": "<short stable rule id>"}.
     Returns None for runs that passed or were skipped (nothing to triage).
@@ -121,4 +157,11 @@ def classify(record: dict) -> dict | None:
                 "decide_p": None,
                 "rule": rule,
             }
+    if _option_not_in_model(code, error, lookup):
+        return {
+            "class": "doc_bug",
+            "classify_score": None,
+            "decide_p": None,
+            "rule": "option_not_in_model",
+        }
     return None
