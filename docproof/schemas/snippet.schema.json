@@ -43,7 +43,9 @@
       "properties": {
         "level": {"$ref": "#/$defs/level"},
         "outcome": {"type": "string"},
-        "error": {"type": "string"}
+        "error": {"type": "string"},
+        "returncode": {"type": ["integer", "null"]},
+        "duration": {"type": "number", "minimum": 0}
       }
     },
     "triage": {
@@ -60,6 +62,7 @@
             "needs_credentials"
           ]
         },
+        "rule": {"description": "Id of the deterministic rule that decided the class", "type": "string"},
         "classify_score": {"$ref": "#/$defs/probability"},
         "decide_p": {"$ref": "#/$defs/probability"}
       }
