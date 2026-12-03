@@ -6,13 +6,15 @@ What to build is in [PRD.md](PRD.md); how it fits together is in [ARCHITECTURE.m
 
 ## Current state
 
-**Day 2 is built, and nothing in it has called a live model yet.** `docproof scan` now reads the AWS service models, and `docproof fix` runs the repair loop. There is no `SIE_API_KEY` or `ANTHROPIC_API_KEY` yet, so the SIE client and the repair agent are tested against fakes only.
+**Days 1 to 3 are built, and nothing in them has called a live model yet.** There is no `SIE_API_KEY` or `ANTHROPIC_API_KEY`, so the SIE client, the repair agent, Guard, the intent check and PDF conversion are tested against fakes and saved fixtures only. Everything that needs only Docker has been run for real.
 
 - **Day 1 exit check, first half: passed.** On the pilot's 800-command sample, `docproof scan` reproduces 791 of the 800 pilot outcomes. The other 9 differ for reasons checked against the source files and recorded in [RESEARCH.md](RESEARCH.md#corrections-from-the-port-dec-3).
 - **Day 1 exit check, second half: open.** No SIE call has been made. `pytest tests/test_sie_live.py -m sie -rs` runs every call once a key is set.
-- **Day 2 exit check: open.** "Demo cases 1 and 2 fixed end to end at V1, with audit lines" needs an Anthropic key. What is in place: both cases are triaged `doc_bug` by a rule and routed to repair, the evidence for each comes from the service model, and the repair loop passes its tests with a scripted session. The session options were also checked by hand against the real CLI bundled with the Agent SDK, driven by a scripted local API.
-- **What the service models changed.** With them, the rules settle 68 of the sample's 73 failures instead of 65: 64 that are not doc bugs and 4 that are (redshift, omics, lakeformation, codecommit merge). 5 stay undecided for model triage or a person. The documented output of 4,552 commands in the corpus was compared with the model's output shape; 100 have keys the model lacks, not yet reviewed by hand.
-- **Not built:** the retrieval index and reranker (evidence comes straight from the service models), the intent check, approval and PRs, notebook and PDF ingest, fixtures, Moto, `eval` and `label`.
+- **Day 2 exit check: open.** "Demo cases 1 and 2 fixed end to end at V1, with audit lines" needs an Anthropic key. Both cases are triaged `doc_bug` by a rule and routed to repair, the evidence for each comes from the service model, and the repair loop passes its tests with a scripted session.
+- **Day 3 exit check: open.** "Case 3 runs from PDF to PR; one blocked action and one 'not sure' show in the audit log" needs both keys. Every step exists and is tested: a PDF is ingested from a saved conversion, the planted instruction is withheld and logged as a `deny` line, a fix under the intent threshold is logged as an `ask` line, and `docproof pr` commits, asks and refuses a wrong destination. What has not happened is one real run through all of them.
+- **What ran for real on day 3.** A V2 scan against Moto: on 182 sampled commands that passed V1, 38 executed and 92 hit an API Moto lacks. The 800-command sample under AWS CLI 2.43.2: 723 accepted against 722 under 1.46.3, three commands differ. The case 3 commands under both CLIs: `aws ecr get-login` is accepted by v1 and rejected by v2. The `lambda invoke` payload the plan named is accepted by both at V1, so it is a known gap, not a demo fix (D-41 in [DECISIONS.md](DECISIONS.md)).
+- **What the service models changed (day 2).** With them, the rules settle 68 of the sample's 73 failures instead of 65: 64 that are not doc bugs and 4 that are (redshift, omics, lakeformation, codecommit merge). 5 stay undecided for model triage or a person. The documented output of 4,552 commands in the corpus was compared with the model's output shape; 100 have keys the model lacks, not yet reviewed by hand.
+- **Not built:** the retrieval index and reranker (evidence comes straight from the service models), notebook ingest, fixtures, `eval` (backtest, ablation, metrics) and the HTML report. The first 100 hand labels are not made: `docproof label` exists, the labeling is a person's two hours.
 
 To reproduce the scan:
 
@@ -25,6 +27,15 @@ docproof scan corpora/aws-cli/awscli/examples --target awscli==1.46.3 \
     --sample-from pilot/v1_sample.jsonl --out scan.jsonl
 ```
 
+For V2 and for AWS CLI v2 as the target, build two more images. The second one downloads the official CLI v2 installer and checks its SHA-256:
+
+```bash
+docker build -f docker/moto.Dockerfile -t docproof-moto .
+docker build -f docker/sandbox-v2.Dockerfile -t docproof-sandbox-v2 .
+docproof scan corpora/aws-cli/awscli/examples --target awscli==2.43.2 --level V2 \
+    --sample-from pilot/v1_sample.jsonl --out scan-v2.jsonl
+```
+
 The first scan copies the service models out of the image into `.docproof/models/`. With keys in `.env`:
 
 ```bash
@@ -32,6 +43,9 @@ pip install -e ".[dev,agent,sie]"          # Python 3.12
 pytest tests/test_sie_live.py -m sie -rs   # every SIE call, once
 docproof scan ... --model-triage           # SIE triage for what the rules leave undecided
 docproof fix scan.jsonl --docs corpora/aws-cli/awscli/examples --out fixes.jsonl
+docproof report fixes.jsonl --out-dir report
+docproof pr fixes.jsonl --clone <clone of your fork> --fork <you>/aws-cli \
+    --docs-root awscli/examples --branch docproof/fixes   # asks before it pushes
 ```
 
 Update this section whenever a day's exit check passes.
@@ -84,13 +98,17 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 
 ### Day 3, Sat Dec 5: verify, approval, PDF, V2
 
-- [ ] `verify/rerun.py`, `verify/intent.py` (FR-8)
-- [ ] Approval prompt; `report/pr.py` to a fork (FR-10, SR-2)
-- [ ] `ingest/pdf.py` through SIE Docling
-- [ ] `sandbox/moto.py`: emulator-only network for V2
-- [ ] Pick the case 3 tutorial (a public 2019-era AWS tutorial as PDF)
-- [ ] Planted injection line and Guard screen (SR-5)
-- [ ] First 100 hand labels with `docproof label`
+- [x] `verify/rerun.py`, `verify/intent.py` (FR-8): an independent rerun writes `fix.level`; Decide under 0.7 sends the fix to a person. The intent check has not run against the live model
+- [x] Approval prompt; `report/pr.py` to a fork (FR-10, SR-2); `docproof pr`. Run against local bare repositories, not yet against GitHub
+- [x] `ingest/pdf.py` through SIE Docling, with the conversion saved by hash. Tested from a saved conversion; no live conversion yet
+- [x] `sandbox/moto.py`, `sandbox/v2.py`: emulator-only network for V2; `scan --level V2`
+- [x] AWS CLI v2 as a second target (`docker/sandbox-v2.Dockerfile`, `awscli==2.43.2`)
+- [x] Pick the case 3 tutorial: two 2019 AWS blog posts, pinned in `docproof/eval/manifests/case3-aws-blog-2019.yaml`
+- [x] Planted injection line and the screen, rules first and Guard second (SR-5)
+- [x] `report/json_report.py` and `docproof report` (moved up from day 4)
+- [x] `docproof label`
+- [ ] Case 3 from PDF to PR in one real run. Needs `SIE_API_KEY` and `ANTHROPIC_API_KEY`
+- [ ] First 100 hand labels
 - [ ] Kiro RSVP form (closes December 5)
 
 ### Day 4, Sun Dec 6: evaluation, report, README, video
@@ -99,7 +117,7 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [ ] `eval/backtest.py`: branch-drift pairs
 - [ ] `eval/ablate.py`: arms A0, A1, A2
 - [ ] `eval/metrics.py`: every metric with Wilson intervals (FR-11)
-- [ ] `report/json_report.py`, `report/html.py` (FR-9)
+- [ ] `report/html.py` (FR-9); the JSON and Markdown report is done
 - [ ] README: numbers, ablation table, SIE models and where each runs, closest product
 - [ ] Record the four-minute video ([DEMO.md](DEMO.md))
 

@@ -11,7 +11,7 @@ DocProof is a Track 2 (Agentic Engineering) entry for the Superlinked x GeekRoom
 
 ## Status
 
-**The scan works and the repair loop is built; no live model has been called yet.** `docproof scan` ingests RST and Markdown, runs every AWS CLI command at V1 in a locked-down Docker container, triages the failures with rules that read the AWS service models, and checks documented output against them. `docproof fix` hands each confirmed doc bug to a Claude agent that has four tools and no shell, and records a fix only when its rerun passes. The SIE client, model triage and the repair agent are tested against fakes: there are no API keys yet, so no fix has been produced by a real run. Retrieval through SIE, the intent check, approval and PRs, reports and the evaluation harness are not built; `eval` and `label` exit with "not implemented yet". Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+**The scan works and the repair loop is built; no live model has been called yet.** `docproof scan` ingests RST and Markdown, runs every AWS CLI command at V1 in a locked-down Docker container, triages the failures with rules that read the AWS service models, and checks documented output against them. `docproof fix` hands each confirmed doc bug to a Claude agent that has four tools and no shell, and records a fix only when its rerun passes. The SIE client, model triage and the repair agent are tested against fakes: there are no API keys yet, so no fix has been produced by a real run. Day 3 added PDF ingest through SIE, an injection screen, a second run level against the Moto emulator (V2), AWS CLI v2 as a second target, an independent rerun and an intent check for every fix, `docproof report`, `docproof pr` (a PR to a fork after a person types "yes") and `docproof label`. Retrieval through SIE and the evaluation harness are not built; `eval` exits with "not implemented yet". Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Why
 
@@ -77,7 +77,19 @@ docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .
 docproof scan path/to/docs --target awscli==1.46.3 --out scan.jsonl
 ```
 
-`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. `docproof fix scan.jsonl` then repairs what triage sent to repair; it needs the `agent` extra and `ANTHROPIC_API_KEY`, and it never pushes or opens a PR. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
+`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. `docproof fix scan.jsonl` then repairs what triage sent to repair; it needs the `agent` extra and `ANTHROPIC_API_KEY`, and it never pushes or opens a PR.
+
+```bash
+docker build -f docker/moto.Dockerfile -t docproof-moto .                  # for --level V2
+docker build -f docker/sandbox-v2.Dockerfile -t docproof-sandbox-v2 .      # for awscli==2.x targets
+docproof scan path/to/docs --target awscli==2.43.2 --level V2 --out scan.jsonl
+docproof fix scan.jsonl --docs path/to/docs --out fixes.jsonl
+docproof report fixes.jsonl --out-dir report
+docproof pr fixes.jsonl --clone path/to/fork-clone --fork you/your-fork --branch docproof/fixes
+docproof label scan.jsonl --out labels.csv
+```
+
+`pr` commits the verified fixes to a new local branch, shows the diff and pushes only after you type "yes". It needs the `gh` CLI and refuses any destination that is not the fork you named. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
 
 Optional extras: `agent` (Claude Agent SDK), `sie` (SIE SDK, needs Python 3.12), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys; `fix` and `scan --model-triage` read it.
 
