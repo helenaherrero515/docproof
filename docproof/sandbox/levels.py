@@ -19,6 +19,14 @@ LEVELS = ("V0", "V1", "V2", "V3")
 DEAD_ENDPOINT = "http://127.0.0.1:9"
 # The pilot classified the last 600 characters of stderr; classify_v1 looks at the same.
 STDERR_TAIL = 600
+# CLI v2 starts every error message it formats with this (awscli/errorformat.py in the v2
+# branch). CLI v1 never prints it: its argparse errors start with "aws: error:".
+CLI_V2_ERROR_PREFIX = "aws: [ERROR]:"
+# CLI v2 sends some `s3` transfers through the AWS Common Runtime, which reports a dead
+# endpoint in its own words ("download failed: ... AWS_IO_SOCKET_CONNECTION_REFUSED: socket
+# connection refused."). Like "Could not connect", it means the CLI built the request and
+# only the network stopped it. Both seen under 2.43.2 with networking off.
+CRT_NETWORK_ERRORS = ("AWS_IO_SOCKET_CONNECTION_REFUSED", "AWS_IO_DNS_QUERY_FAILED")
 
 _SHELL = {"bash", "sh", "shell"}
 _WINDOWS = {"cmd", "bat", "batch", "powershell", "ps1"}
@@ -100,15 +108,28 @@ def classify_v1(returncode: int | None, stderr: str, timed_out: bool = False) ->
     """Name what the AWS CLI said. Port of classify() in pilot/run_examples.py.
 
     The order of the checks is the pilot's and matters. An outcome is what the tool
-    said; what it means is decided by triage."""
+    said; what it means is decided by triage.
+
+    The same checks serve CLI v1 and v2, because v2 kept v1's wording inside a new frame
+    (observed in 2.43.2): `aws: [ERROR]: <message>`, with `An error occurred
+    (ParamValidation): ` before a parse error and "Found invalid choice" where v1 says
+    "Invalid choice". What differs is where the message sits. v1 prints usage or the list of
+    valid choices first and the message last, so the tail holds it. v2 prints an unknown
+    operation's message first and its suggestions and the usage text after it, and adds
+    "Maybe you meant" lines after unknown options. So when v2's marker is present the text
+    from the last marker on is read, whole; without it (v1, v2's `s3` transfer errors, v2
+    with `--cli-error-format json`) the tail is read as before."""
     if timed_out:
         return "timeout"
-    e = stderr[-STDERR_TAIL:]
+    start = stderr.rfind(CLI_V2_ERROR_PREFIX)
+    e = stderr[start:] if start >= 0 else stderr[-STDERR_TAIL:]
     if "Error parsing parameter" in e and "Unable to retrieve" in e:
         # CLI v1 fetches a parameter value that starts with http:// or https://. The pilot
         # counted the failed fetch as acceptance because the message mentions the endpoint.
         return "rejected_url_param_fetch"
     if "Could not connect to the endpoint URL" in e or "Connect timeout" in e:
+        return "accepted_by_cli"
+    if any(code in e for code in CRT_NETWORK_ERRORS):
         return "accepted_by_cli"
     if "Unknown options" in e:
         return "rejected_unknown_option"

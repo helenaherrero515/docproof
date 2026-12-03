@@ -24,9 +24,18 @@ in awscli 1.46.3 (`clidriver.py`, `arguments.py`, `customizations/`):
 
 Commands with no service model (`aws s3 cp`, `aws configure set`, `aws ec2 wait ...`,
 `aws deploy push`) are not operations: `operation` returns None for them, and
-`ServiceModels.is_custom_command` tells them apart from names that do not exist."""
+`ServiceModels.is_custom_command` tells them apart from names that do not exist.
+
+CLI v2 (2.43.2) follows the same rules with its own data. It is a frozen program that
+carries its own botocore, so its models are under `dist/awscli/botocore/data` of the
+install. An export keeps the CLI's `cli.json` next to the models, and `ServiceModels` reads
+it to learn which CLI it describes (`Cli`): the top-level options, which under v2 include
+`--cli-binary-format` and `--no-cli-pager`, and from them the major version, which selects
+the service names, the custom commands and the customizations (`_CUSTOM_TABLE_V2`). A
+data directory without a `cli.json` is read as CLI v1."""
 
 import gzip
+import io
 import json
 import re
 import shutil
@@ -62,8 +71,35 @@ _TOP_LEVEL_FLAGS = frozenset({
 # Options CLI v2 has and CLI v1 rejects. A doc that uses one may be right for v2.
 OTHER_VERSION_OPTIONS = frozenset({
     "--cli-binary-format", "--no-cli-pager", "--cli-auto-prompt", "--no-cli-auto-prompt",
-    "--cli-error-format",
+    "--cli-error-format", "--cli-input-yaml",
 })  # fmt: skip
+# The reverse: options CLI v1 has and CLI v2 rejects.
+V1_ONLY_OPTIONS = frozenset({"--v2-debug"})
+# What `cli.json` calls a top-level option that takes no value.
+_FLAG_ACTIONS = frozenset({"store_true", "store_false", "version"})
+
+
+@dataclass(frozen=True)
+class Cli:
+    """Which CLI a data directory describes, and the options it takes on every command.
+
+    `top_level` and `flags` (the top-level options that take no value) come from the CLI's
+    own `cli.json`. `generic` is added to every operation's own parser, except those that
+    write to an `outfile`. `major` is 2 when the CLI has `--cli-binary-format`."""
+
+    major: int
+    top_level: frozenset[str]
+    flags: frozenset[str]
+    generic: frozenset[str]
+
+    @property
+    def other_version_options(self) -> frozenset[str]:
+        """Options this CLI rejects and the other major version takes."""
+        return V1_ONLY_OPTIONS if self.major == 2 else OTHER_VERSION_OPTIONS
+
+
+# awscli 1.46.3, and what a data directory without a `cli.json` is taken to be.
+CLI_V1 = Cli(1, TOP_LEVEL_OPTIONS, _TOP_LEVEL_FLAGS, GENERIC_OPTIONS)
 
 # CLI service name -> model directory. The first three replace the directory's name;
 # `runtime.sagemaker` is a hidden second name for `sagemaker-runtime`.
@@ -74,6 +110,13 @@ SERVICE_RENAMES: Mapping[str, str] = MappingProxyType({
     "runtime.sagemaker": "sagemaker-runtime",
 })  # fmt: skip
 _SERVICE_ALIASES = {"runtime.sagemaker": "sagemaker-runtime"}
+# CLI v2 renames three more. `amplifygen3` itself is a command tree written in the CLI.
+_SERVICE_RENAMES_V2: Mapping[str, str] = MappingProxyType({
+    **SERVICE_RENAMES,
+    "agent-toolkit": "agenttoolkit",
+    "amplifygen3-api": "amplifygen3",
+    "eventsv2": "eventbridgev2",
+})  # fmt: skip
 
 # Commands written in the CLI itself, with no service model behind them. A service with a
 # `waiters-2.json` also has `wait`, and everything has `help`.
@@ -105,6 +148,59 @@ CUSTOM_COMMANDS: Mapping[str, frozenset[str]] = MappingProxyType({
     "logs": frozenset({"start-live-tail"}),
     "rds": frozenset({"generate-db-auth-token"}),
     "servicecatalog": frozenset({"generate"}),
+})  # fmt: skip
+# The same for CLI v2 2.43.2, read from the command tree in its autocomplete index
+# (`awscli/data/ac.index`). `ecr get-login` is gone; `ddb`, `configure sso` and the wizards
+# are new. `aws login`, `logout`, `signup` and `update` take no subcommand.
+_CUSTOM_COMMANDS_V2: Mapping[str, frozenset[str]] = MappingProxyType({
+    "s3": CUSTOM_COMMANDS["s3"],
+    "configure": frozenset({
+        "add-model", "agent-toolkit", "export-credentials", "get", "import", "list",
+        "list-profiles", "mfa-login", "set", "sso", "sso-session", "wizard",
+    }),
+    "ddb": frozenset({"put", "select"}),
+    "history": CUSTOM_COMMANDS["history"],
+    "cli-dev": frozenset({"wizard-dev"}),
+    "agent-registry": frozenset({"install-skill", "list-skills", "sign-out", "uninstall-skill"}),
+    "agent-toolkit": frozenset({
+        "add-skill", "check-skill-updates", "get-skill-file", "get-skill-metadata",
+        "list-available-skills", "list-installed-skills", "remove-skill", "update-skill",
+    }),
+    "amplifygen3": frozenset({
+        "ac", "access-control", "app", "backend", "branch", "cache", "create", "db", "deploy",
+        "deployment", "domain", "env", "integ", "integration", "local", "logs", "logs-config",
+        "migration", "net", "network", "rollback", "telemetry", "templates", "var",
+    }),
+    "cloudformation": CUSTOM_COMMANDS["cloudformation"],
+    "cloudfront": frozenset({"sign", "sign-cookies"}),
+    "cloudtrail": frozenset({"validate-logs", "verify-query-results"}),
+    "codeartifact": CUSTOM_COMMANDS["codeartifact"],
+    "codecommit": CUSTOM_COMMANDS["codecommit"],
+    "configservice": CUSTOM_COMMANDS["configservice"],
+    "datapipeline": CUSTOM_COMMANDS["datapipeline"],
+    "deploy": CUSTOM_COMMANDS["deploy"],
+    "dlm": CUSTOM_COMMANDS["dlm"],
+    "dsql": frozenset({"generate-db-connect-admin-auth-token", "generate-db-connect-auth-token"}),
+    "dynamodb": frozenset({"wizard"}),
+    "ec2-instance-connect": frozenset({"open-tunnel", "ssh"}),
+    "ecr": frozenset({"get-login-password"}),
+    "ecr-public": CUSTOM_COMMANDS["ecr-public"],
+    "ecs": frozenset({"deploy", "monitor-express-gateway-service"}),
+    "eks": CUSTOM_COMMANDS["eks"],
+    "emr": CUSTOM_COMMANDS["emr"],
+    "emr-containers": frozenset({
+        "create-role-associations", "delete-role-associations", "update-role-trust-policy",
+    }),
+    "events": frozenset({"wizard"}),
+    "gamelift": CUSTOM_COMMANDS["gamelift"],
+    "iam": frozenset({"wizard"}),
+    "lambda": frozenset({"wizard"}),
+    "lambda-web": frozenset({"deploy"}),
+    "lightsail": frozenset({"push-container-image"}),
+    "logs": frozenset({"start-live-tail", "tail"}),
+    "rds": CUSTOM_COMMANDS["rds"],
+    "servicecatalog": CUSTOM_COMMANDS["servicecatalog"],
+    "sso": frozenset({"login", "logout"}),
 })  # fmt: skip
 
 # What the CLI's customizations do to single operations. A key is the CLI service name
@@ -378,11 +474,54 @@ _CUSTOM_TABLE: dict[str, dict | None] = {
     "workdocs describe-users": {"rename": {"query": "user-query"}},
 }
 # fmt: on
-_CUSTOM: dict[str, dict[str, dict | None]] = {}
-for _names, _change in _CUSTOM_TABLE.items():
-    _service_name, *_operation_names = _names.split()
-    for _operation_name in _operation_names:
-        _CUSTOM.setdefault(_service_name, {})[_operation_name] = _change
+
+# Where CLI v2 2.43.2 differs from the table above. An entry here replaces the v1 entry of
+# the same operation, and {} means the operation has no customization in v2. Found by
+# comparing the rules and `_CUSTOM_TABLE` with the argument tables in the CLI's own
+# autocomplete index (`awscli/data/ac.index` in the install, read as data) for the 20,682
+# operations of its models. The index leaves out undocumented second names of options, so
+# those were checked by running the CLI. Regenerate it when the pinned v2 version changes.
+# fmt: off
+_CUSTOM_TABLE_V2: dict[str, dict | None] = {
+    "agent-toolkit get-latest-skill-version get-skill get-skill-file get-skill-file-checksum "
+    "list-skills": None,
+    "agent-toolkit search-skills": {"rename": {"query": "search-query"}},
+    "assurance chat": None,
+    "context agentic-retrieve-stream": None,
+    "context execute-sql": {"rename": {"query": "sql-query"}},
+    "context get-curation-policy": {"rename": {"version": "curation-policy-version"}},
+    "context get-ontology": {"rename": {"version": "ontology-version"}},
+    "context search-agent-context": {"rename": {"query": "search-query"}},
+    "ecs create-express-gateway-service delete-express-gateway-service "
+    "update-express-gateway-service": {
+        "add": {"monitor-mode": "string", "monitor-resources": "string"},
+    },
+    "healthlake update-profile-with-agent": None,
+    "mturk list-hi-ts-for-qualification-type": {},
+    "opensearchmemory search-events search-memories": {"rename": {"query": "search-query"}},
+    "rtbfabric get-available-module-version": {"rename": {"version": "module-version"}},
+    "sagemaker-gateway-runtime invoke-global-inference-gateway-with-response-stream": None,
+    "sagemakertrainingsessionruntime sample-training-session-with-response-stream": None,
+    "socialmessaging delete-whatsapp-media-message": {},
+    "sso logout": None,
+}
+# fmt: on
+
+
+def _by_operation(table: dict[str, dict | None]) -> dict[str, dict[str, dict | None]]:
+    """A customization table keyed by service, then operation."""
+    found: dict[str, dict[str, dict | None]] = {}
+    for names, change in table.items():
+        service, *operations = names.split()
+        for operation in operations:
+            found.setdefault(service, {})[operation] = change
+    return found
+
+
+_CUSTOM = _by_operation(_CUSTOM_TABLE)
+_CUSTOM_V2 = _by_operation(_CUSTOM_TABLE)
+for _service_name, _changes in _by_operation(_CUSTOM_TABLE_V2).items():
+    _CUSTOM_V2.setdefault(_service_name, {}).update(_changes)
 
 _FIRST_CAP = re.compile("(.)([A-Z][a-z]+)")
 _END_CAP = re.compile("([a-z0-9])([A-Z])")
@@ -410,6 +549,14 @@ _SPECIAL_NAMES = frozenset(
     "RevokeOAuth2TokenWithIAM SendWhatsAppMessage StartOTelEnrichment StopOTelEnrichment "
     "UpdateWhatsAppFlow UpdateWhatsAppFlowAssets UpdateWhatsAppMessageTemplate".split()
 )
+# The botocore inside CLI v2 2.43.2 special-cases nine more, all operations that the v1
+# models do not have yet.
+_SPECIAL_NAMES_V2 = _SPECIAL_NAMES | frozenset(
+    "CreateOAuth2TokenWithTokenExchange CreateWhatsAppDataset GetWhatsAppBusinessPublicKey "
+    "GetWhatsAppCallPermission PutWhatsAppBusinessPublicKey SendWhatsAppCallEvent "
+    "SendWhatsAppConversionEvent UpdateLinkedWhatsAppBusinessAccountPhoneNumber "
+    "UpdateOTelEnrichment".split()
+)
 
 _MODEL_FILE = re.compile(r"^(service-2|paginators-1|waiters-2)(\.sdk-extras)?\.json(\.gz)?$")
 _PLAIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -417,6 +564,12 @@ _PLAIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 # vendor botocore) or in the separate botocore package.
 _SITE_PACKAGES = "/usr/local/lib/python3.{minor}/site-packages/{package}/data"
 _PACKAGES = ("awscli/botocore", "botocore")
+# Where the official installer puts CLI v2's data, whatever Python the image has: v2 is a
+# frozen program with its own botocore. `current` is a link to the installed version.
+_V2_DATA = "/usr/local/aws-cli/v2/current/dist/awscli/botocore/data"
+# The CLI's own list of top-level options, kept next to the models in an export.
+CLI_OPTIONS_FILE = "cli.json"
+_CLI_OPTIONS_LIMIT = 1_000_000  # bytes; the real file is about 5,000
 _DOCKER = "docker"
 _DOCKER_TIMEOUT = 300  # seconds
 
@@ -456,13 +609,17 @@ class Operation:
     options: Mapping[str, dict]
     output: dict | None
     positional: tuple[str, ...] = ()
+    cli: Cli = CLI_V1  # the CLI whose parsers `match_option` follows
 
 
-def xform_name(name: str, sep: str = "-") -> str:
-    """botocore's `xform_name`: `CreateShare` -> `create-share`, `TapeARNs` -> `tape-arns`."""
+def xform_name(name: str, sep: str = "-", special: frozenset[str] = _SPECIAL_NAMES) -> str:
+    """botocore's `xform_name`: `CreateShare` -> `create-share`, `TapeARNs` -> `tape-arns`.
+
+    `special` holds the whole names botocore treats as exceptions; the default is the set
+    of the botocore in awscli 1.46.3."""
     if sep in name:
         return name
-    if name in _SPECIAL_NAMES:
+    if name in special:
         for word, joined in _ONE_WORD.items():
             name = name.replace(word, joined)
     plural = _PLURAL_ACRONYM.search(name)
@@ -475,17 +632,18 @@ def xform_name(name: str, sep: str = "-") -> str:
 def match_option(operation: Operation, token: str) -> str | None:
     """The option a command-line token selects for this operation, or None.
 
-    Follows the CLI v1 parsers: `--name=value` is split, an exact name wins, and otherwise
-    argparse takes a prefix that fits exactly one option (`--instance-id` for
-    `--instance-ids`). The top-level options are matched first, as the CLI does. None means
-    the CLI answers "Unknown options" (no match) or "ambiguous option" (several)."""
+    Follows the CLI's parsers, which v1 and v2 share: `--name=value` is split, an exact name
+    wins, and otherwise argparse takes a prefix that fits exactly one option
+    (`--instance-id` for `--instance-ids`). The top-level options of the operation's CLI
+    (`operation.cli`) are matched first, as the CLI does. None means the CLI answers
+    "Unknown options" (no match) or "ambiguous option" (several)."""
     name = token.split("=", 1)[0]
     if not name.startswith("--") or len(name) < 3:
         return None
     own = set(operation.options)
     if "outfile" not in operation.positional and "--outfile" not in own:
-        own |= GENERIC_OPTIONS
-    for known in (TOP_LEVEL_OPTIONS, own):
+        own |= operation.cli.generic
+    for known in (operation.cli.top_level, own):
         if name in known:
             return name
         fits = [option for option in known if option.startswith(name)]
@@ -503,7 +661,9 @@ def inspect_command(models: "ServiceModels", argv: Sequence[str]) -> dict:
     - "ok": a modeled operation. `unknown_options` lists, in order and once each, the `--`
       tokens that select no option of it (`match_option` is None): the CLI answers "Unknown
       options" or "ambiguous option" for them. `other_version_options` is the part of that
-      list that exists in CLI v2 only, where the doc may be right for another version.
+      list that only the other major CLI version has (`--cli-binary-format` when the
+      models are CLI v1's, `--v2-debug` when they are CLI v2's), where the doc may be right
+      for another version.
     - "custom_command": written in the CLI itself (`s3 cp`); its options are not modeled.
     - "unknown_operation", "unknown_service": the name is in no model.
     - "not_a_command": no service and operation could be read from the tokens.
@@ -518,6 +678,7 @@ def inspect_command(models: "ServiceModels", argv: Sequence[str]) -> dict:
         "unknown_options": [],
         "other_version_options": [],
     }
+    cli = models.cli
     tokens = list(argv[1:]) if argv and argv[0] == "aws" else list(argv)
     names: list[str] = []
     index = 0
@@ -526,7 +687,7 @@ def inspect_command(models: "ServiceModels", argv: Sequence[str]) -> dict:
         index += 1
         if not token.startswith("--"):
             names.append(token)
-        elif "=" not in token and _top_level(token) not in _TOP_LEVEL_FLAGS:
+        elif "=" not in token and _top_level(token, cli.top_level) not in cli.flags:
             index += 1  # the option's value
     if len(names) < 2:
         return found
@@ -546,7 +707,7 @@ def inspect_command(models: "ServiceModels", argv: Sequence[str]) -> dict:
         if name.startswith("--") and len(name) > 2 and match_option(operation, token) is None:
             if name not in found["unknown_options"]:
                 found["unknown_options"].append(name)
-                if name in OTHER_VERSION_OPTIONS:
+                if name in cli.other_version_options:
                     found["other_version_options"].append(name)
     return found
 
@@ -590,19 +751,44 @@ def search(models: "ServiceModels", service: str, query: str, limit: int = 3) ->
     return [describe(operation) for _score, _name, operation in sorted(scored)[:limit]]
 
 
-def _top_level(token: str) -> str | None:
+def _top_level(token: str, options: frozenset[str] = TOP_LEVEL_OPTIONS) -> str | None:
     """The top-level option a token selects, by exact name or a prefix that fits one."""
-    if token in TOP_LEVEL_OPTIONS:
+    if token in options:
         return token
-    fits = [option for option in TOP_LEVEL_OPTIONS if option.startswith(token)]
+    fits = [option for option in options if option.startswith(token)]
     return fits[0] if len(fits) == 1 else None
 
 
+def _read_cli(data_dir: Path) -> Cli:
+    """The CLI a data directory came from, by the `cli.json` an export keeps in it.
+
+    Without a readable one the directory is taken as CLI v1's, which is what every export
+    made before CLI v2 was a target is."""
+    try:
+        text = (data_dir / CLI_OPTIONS_FILE).read_text(encoding="utf-8")
+        options = json.loads(text)["options"]
+        top_level = frozenset("--" + name for name in options)
+        flags = frozenset(
+            "--" + name for name, option in options.items() if option.get("action") in _FLAG_ACTIONS
+        )
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        return CLI_V1
+    if "--cli-binary-format" in top_level:
+        return Cli(2, top_level, flags, GENERIC_OPTIONS | {"--cli-input-yaml"})
+    return Cli(1, top_level, flags, GENERIC_OPTIONS)
+
+
 class ServiceModels:
-    """The service models of one botocore data directory, loaded one service at a time."""
+    """The service models of one botocore data directory, loaded one service at a time.
+
+    `cli` says which CLI the directory describes (see `Cli`)."""
 
     def __init__(self, data_dir: Path):
         self._dir = Path(data_dir)
+        self.cli = _read_cli(self._dir)
+        v2 = self.cli.major == 2
+        self._renames = _SERVICE_RENAMES_V2 if v2 else SERVICE_RENAMES
+        self._commands = _CUSTOM_COMMANDS_V2 if v2 else CUSTOM_COMMANDS
         self._names: dict[str, str] | None = None
         self._services: dict[str, _Service] = {}
 
@@ -623,7 +809,7 @@ class ServiceModels:
     def is_custom_command(self, service: str, operation: str) -> bool:
         """Whether `aws <service> <operation>` is a command written in the CLI itself
         (`s3 cp`, `configure set`, `ec2 wait`, `help`), which no model describes."""
-        if operation == "help" or operation in CUSTOM_COMMANDS.get(service, ()):
+        if operation == "help" or operation in self._commands.get(service, ()):
             return True
         loaded = self._service(service)
         return bool(loaded and operation == "wait" and loaded.has_waiters)
@@ -643,7 +829,7 @@ class ServiceModels:
     def _service_dirs(self) -> dict[str, str]:
         if self._names is None:
             renamed = {
-                model: cli for cli, model in SERVICE_RENAMES.items() if cli not in _SERVICE_ALIASES
+                model: cli for cli, model in self._renames.items() if cli not in _SERVICE_ALIASES
             }
             self._names = {}
             if self._dir.is_dir():
@@ -658,30 +844,36 @@ class ServiceModels:
             model_name = self._service_dirs().get(service)
             if model_name is None:
                 return None
-            self._services[service] = _Service(service, self._dir / model_name)
+            self._services[service] = _Service(service, self._dir / model_name, self.cli)
         return self._services[service]
 
 
 class _Service:
     """One loaded service model and the operations already built from it."""
 
-    def __init__(self, name: str, path: Path):
+    def __init__(self, name: str, path: Path, cli: Cli = CLI_V1):
         self.name = name
+        self.cli = cli
         self.model = _load(path, "service-2") or {}
         self.paginators = (_load(path, "paginators-1") or {}).get("pagination", {})
         self.has_waiters = _latest(path, "waiters-2") is not None
         self._shapes = self.model.get("shapes", {})
         self._resolved: dict[str, dict] = {}
         self._built: dict[str, Operation | None] = {}
-        custom = _CUSTOM.get(name, {})
+        self._special = _SPECIAL_NAMES_V2 if cli.major == 2 else _SPECIAL_NAMES
+        custom = self._custom()
         self.index: dict[str, str] = {}  # CLI operation name -> API operation name
         for api_name in self.model.get("operations", {}):
-            cli_name = xform_name(api_name)
+            cli_name = xform_name(api_name, special=self._special)
             if custom.get(cli_name, {}) is not None:
                 self.index[cli_name] = api_name
         for cli_name, change in custom.items():
             if change and "api" in change and change["api"] in self.model.get("operations", {}):
                 self.index[cli_name] = change["api"]
+
+    def _custom(self) -> dict[str, dict | None]:
+        """The customizations of this service's operations in this CLI version."""
+        return (_CUSTOM_V2 if self.cli.major == 2 else _CUSTOM).get(self.name, {})
 
     def operation(self, name: str) -> Operation | None:
         if name not in self.index:
@@ -701,13 +893,13 @@ class _Service:
             shape = self._shapes.get(ref.get("shape"), {})
             token = ref.get("idempotencyToken") or shape.get("idempotencyToken")
             option = self._option(member, shape, member in required and not token)
-            cli_name = "--" + xform_name(member)
-            options[cli_name] = option
+            cli_name = xform_name(member, special=self._special)
+            options["--" + cli_name] = option
             if option["type"] == "boolean":
-                options["--no-" + xform_name(member)] = {
+                options["--no-" + cli_name] = {
                     **option, "required": False, "negative": True,
                 }  # fmt: skip
-        change = _CUSTOM.get(self.name, {}).get(name) or {}
+        change = self._custom().get(name) or {}
         _customize(options, change)
         paginator = self.paginators.get(api_name)
         if paginator is not None:
@@ -734,6 +926,7 @@ class _Service:
             output=output,
             positional=tuple(change.get("positional", ()))
             or (("outfile",) if self._streams(output_shape) else ()),
+            cli=self.cli,
         )
 
     def _option(self, member: str, shape: dict, required: bool) -> dict:
@@ -920,10 +1113,12 @@ def export_models(image: str, dest: Path) -> Path:
 
     Uses `docker create`, `docker cp` and `docker rm`: no command is executed in a container.
     Only the files this module reads are kept (service models, paginators, waiters), and
-    dest is itself the data dir: `dest/<service>/<api version>/service-2.json`. The copy
-    lands in a temporary directory first, so a dest that exists is a complete export; calling
-    again with such a dest returns it untouched. Raises ExportError when Docker fails or the
-    image has no botocore data, and FileExistsError when dest holds something else."""
+    dest is itself the data dir: `dest/<service>/<api version>/service-2.json`. The CLI's
+    `cli.json` is copied to `dest/cli.json` when the image has one, which is how
+    `ServiceModels` tells a CLI v2 export from a v1 one. The copy lands in a temporary
+    directory first, so a dest that exists is a complete export; calling again with such a
+    dest returns it untouched. Raises ExportError when Docker fails or the image has no
+    botocore data, and FileExistsError when dest holds something else."""
     dest = Path(dest)
     if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
         if dest.is_dir() and any(dest.glob("*/*/service-2.json*")):
@@ -938,6 +1133,9 @@ def export_models(image: str, dest: Path) -> Path:
                 break
         else:
             raise ExportError(f"no botocore data directory found in image {image}")
+        options = _copy_file(container, _cli_options_path(source))
+        if options is not None:
+            (partial / CLI_OPTIONS_FILE).write_bytes(options)
         if dest.exists():
             dest.rmdir()
         partial.rename(dest)
@@ -963,15 +1161,47 @@ def _docker(*args: str, check: bool = True) -> str:
 
 
 def _data_dirs(image: str) -> list[str]:
-    """Candidate data directories in the image, the image's own Python version first."""
+    """Candidate data directories in the image: a pip install under the image's own Python
+    version first, then the CLI v2 installer's directory, then the other Python versions."""
     env = _docker("image", "inspect", "--format", "{{json .Config.Env}}", image, check=False)
     hint = re.search(r"PYTHON_VERSION=3\.(\d+)", env)
     minors = ([int(hint.group(1))] if hint else []) + list(range(20, 7, -1))
-    return [
+    pip = [
         _SITE_PACKAGES.format(minor=minor, package=package)
         for minor in dict.fromkeys(minors)
         for package in _PACKAGES
     ]
+    first = len(_PACKAGES) if hint else 0
+    return pip[:first] + [_V2_DATA] + pip[first:]
+
+
+def _cli_options_path(data_dir: str) -> str:
+    """The `cli.json` of the CLI whose botocore data is at `data_dir` in the image."""
+    home = data_dir.removesuffix("/botocore/data")
+    return (home if home.endswith("/awscli") else home + "/awscli") + "/data/" + CLI_OPTIONS_FILE
+
+
+def _copy_file(container: str, path: str) -> bytes | None:
+    """One small file out of the container, or None when it is not there or not small."""
+    try:
+        done = subprocess.run(
+            [_DOCKER, "cp", f"{container}:{path}", "-"],
+            capture_output=True,
+            timeout=_DOCKER_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    try:
+        with tarfile.open(fileobj=io.BytesIO(done.stdout), mode="r:*") as archive:
+            member = archive.next()
+            if member is None or not member.isfile() or member.size > _CLI_OPTIONS_LIMIT:
+                return None
+            return archive.extractfile(member).read()
+    except tarfile.TarError:
+        return None
 
 
 def _copy_models(container: str, source: str, dest: Path) -> bool:

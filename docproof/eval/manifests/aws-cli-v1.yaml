@@ -17,9 +17,12 @@ sample:
   size: 800          # of 7,049 commands
   results: pilot/v1_sample.jsonl
 
-# The other side of the branch-drift backtest. The v2 CLI version is not pinned yet.
+# The other side of the branch-drift backtest. 2.43.2 is the release tagged at this commit
+# of the v2 branch, so each tree is run under the CLI it was written for. CLI v2 is not on
+# PyPI: docker/sandbox-v2.Dockerfile installs it from the official installer and checks it.
 drift_pair:
   branch: v2
   sha: 8bcc298
   tools:
-    awscli: null
+    awscli: "2.43.2"
+  image: docproof-sandbox-v2

@@ -188,6 +188,203 @@ def test_classify_v1_reads_the_same_stderr_tail_as_the_pilot():
     )
 
 
+# --- CLI v2 ---------------------------------------------------------------------------------
+# stderr exactly as AWS CLI 2.43.2 printed it in the docproof-sandbox-v2 image with networking
+# off, and the exit code it returned.
+
+CLI_V2_USAGE = (
+    "usage: aws [options] <command> <subcommand> [<subcommand> ...] [parameters]\n"
+    "To see help text, you can run:\n\n"
+    "  aws help\n  aws <command> help\n  aws <command> <subcommand> help\n"
+)
+CLI_V2_PARSE = "\naws: [ERROR]: An error occurred (ParamValidation): "
+CLI_V2_CASES = [
+    # aws s3api list-buckets
+    (
+        255,
+        '\naws: [ERROR]: Could not connect to the endpoint URL: "http://127.0.0.1:9/"\n',
+        "accepted_by_cli",
+    ),
+    # aws s3 sync . s3://bucket --delete, aws s3 mb s3://bucket: no marker, as in v1
+    (
+        1,
+        'fatal error: Could not connect to the endpoint URL: "http://127.0.0.1:9/bucket'
+        '?list-type=2&prefix=&encoding-type=url"\n',
+        "accepted_by_cli",
+    ),
+    (
+        1,
+        "make_bucket failed: s3://bucket Could not connect to the endpoint URL: "
+        '"http://127.0.0.1:9/bucket"\n',
+        "accepted_by_cli",
+    ),
+    # aws omics create-share ... --name my_Share-123
+    (
+        252,
+        f"\nusage: {CLI_V2_USAGE}\n\naws: [ERROR]: Unknown options: --name, my_Share-123\n",
+        "rejected_unknown_option",
+    ),
+    # aws ec2 describe-instances --instance-idz i-1 --filterz a --regoin us-west-2
+    (
+        252,
+        f"\nusage: {CLI_V2_USAGE}\n\naws: [ERROR]: Unknown options: --instance-idz, --filterz, a, "
+        "--regoin, us-west-2, i-1\n\nMaybe you meant:\n"
+        "  * --instance-ids (instead of --instance-idz)\n"
+        "  * --filters (instead of --filterz)\n  * --region (instead of --regoin)\n",
+        "rejected_unknown_option",
+    ),
+    # aws s3 ls --nope: a command written in the CLI reports it as a parse error
+    (252, CLI_V2_PARSE + "Unknown options: --nope\n", "rejected_unknown_option"),
+    # aws ecr get-login --no-include-email --region us-east-1: removed in v2
+    (
+        252,
+        CLI_V2_PARSE
+        + f"argument operation: Found invalid choice 'get-login'\n\n\nusage: {CLI_V2_USAGE}",
+        "rejected_unknown_command",
+    ),
+    # aws lakeformation get-work-unit --query-id x
+    (
+        252,
+        CLI_V2_PARSE + "argument operation: Found invalid choice 'get-work-unit'\n\n"
+        f"Maybe you meant:\n\n  * get-work-units\n\nusage: {CLI_V2_USAGE}",
+        "rejected_unknown_command",
+    ),
+    # aws s33 ls
+    (
+        252,
+        CLI_V2_PARSE + "argument command: Found invalid choice 's33'\n\n"
+        f"Maybe you meant:\n\n  * s3\n\nusage: {CLI_V2_USAGE}",
+        "rejected_unknown_command",
+    ),
+    # aws iam create-access-key --user-name ""
+    (
+        252,
+        CLI_V2_PARSE + "Parameter validation failed:\n"
+        "Invalid length for parameter UserName, value: 0, valid min length: 1\n",
+        "rejected_param_validation",
+    ),
+    # aws s3api put-object --bucket b
+    (
+        252,
+        CLI_V2_PARSE + f"the following arguments are required: --key\n\nusage: {CLI_V2_USAGE}",
+        "rejected_missing_required",
+    ),
+    # aws lambda invoke --function-name my-function --payload '{ "name": "Bob" }' response.json
+    (255, '\naws: [ERROR]: Invalid base64: "{ "name": "Bob" }"\n', "rejected_binary_format"),
+    # aws kms encrypt --key-id ... --plaintext "hello world"
+    (255, '\naws: [ERROR]: Invalid base64: "hello world"\n', "rejected_binary_format"),
+    # aws iam create-policy --policy-name p --policy-document file://policy.json
+    (
+        252,
+        CLI_V2_PARSE + "Error parsing parameter '--policy-document': Unable to load paramfile "
+        "file://policy.json: [Errno 2] No such file or directory: 'policy.json'\n",
+        "needs_local_file",
+    ),
+    # aws s3 cp nofile.txt s3://bucket/key
+    (
+        255,
+        "\naws: [ERROR]: The user-provided path nofile.txt does not exist.\n",
+        "needs_local_file",
+    ),
+    # aws dynamodb put-item --table-name t --item '{"a": {"S": "x"'
+    (
+        252,
+        CLI_V2_PARSE + "Error parsing parameter '--item': Invalid JSON: Expecting ',' delimiter: "
+        'line 1 column 16 (char 15)\nJSON received: {"a": {"S": "x"\n',
+        "rejected_malformed_value",
+    ),
+    # aws ec2 describe-instances --filters Name
+    (
+        252,
+        CLI_V2_PARSE + "Error parsing parameter '--filters': Expected: '=', received: 'EOF' "
+        "for input:\n Name\n    ^\n",
+        "rejected_malformed_value",
+    ),
+    # aws s3api put-object --bucket b --key k --body MySampleImage.png (triage: a fixture)
+    (
+        252,
+        CLI_V2_PARSE + "Error parsing parameter '--body': Blob values must be a path to a file.\n",
+        "rejected_malformed_value",
+    ),
+    # aws s3api list-objects --bucket b --max-items
+    (
+        252,
+        CLI_V2_PARSE + f"argument --max-items: expected one argument\n\nusage: {CLI_V2_USAGE}",
+        "rejected_argument_syntax",
+    ),
+    # aws s3api put-object --bucket b --cli-error-format json: no marker, the tail is read
+    (
+        252,
+        '{\n    "Code": "ParamValidation",\n    "Message": "the following arguments are '
+        'required: --key\\n\\nusage: aws [options] <command> <subcommand> ..."\n}\n',
+        "rejected_missing_required",
+    ),
+    # Named "other" in v1 too: an ambiguous prefix, and a prompt with no terminal to show it
+    # on (aws s3api list-buckets --cli-auto-prompt, aws configure sso, aws iam wizard new-role).
+    (
+        252,
+        CLI_V2_PARSE + "ambiguous option: --max could match --max-results, --max-items\n\n"
+        f"usage: {CLI_V2_USAGE}",
+        "other",
+    ),
+    (255, "Warning: Input is not a terminal (fd=0).\n\naws: [ERROR]:\n", "other"),
+    # aws sso login
+    (
+        253,
+        "\naws: [ERROR]: An error occurred (Configuration): Missing the following required "
+        "SSO configuration values: sso_start_url, sso_region. To make sure this profile is "
+        "properly configured to use SSO, please run: aws configure sso\n",
+        "other",
+    ),
+]
+
+
+@pytest.mark.parametrize(("returncode", "stderr", "outcome"), CLI_V2_CASES)
+def test_classify_v1_names_what_cli_v2_says(returncode, stderr, outcome):
+    assert classify_v1(returncode, stderr) == outcome
+
+
+def test_classify_v1_reads_a_v2_message_from_its_marker_not_from_the_tail():
+    # v2 lists up to three suggestions per unknown option after the message, so the words
+    # "Unknown options" can be more than STDERR_TAIL characters from the end.
+    names = [f"--instance-idz{n}" for n in range(12)]
+    stderr = f"\nusage: {CLI_V2_USAGE}\n\naws: [ERROR]: Unknown options: {', '.join(names)}\n"
+    stderr += "\nMaybe you meant:\n"
+    stderr += "".join(f"  * --instance-ids (instead of {name})\n" for name in names)
+    assert "Unknown options" not in stderr[-levels.STDERR_TAIL :]
+    assert classify_v1(252, stderr) == "rejected_unknown_option"
+    # The same holds for a long list of validation errors under one heading.
+    problems = "Invalid length for parameter Name, value: 0, valid min length: 1\n" * 12
+    assert classify_v1(252, CLI_V2_PARSE + "Parameter validation failed:\n" + problems) == (
+        "rejected_param_validation"
+    )
+
+
+def test_classify_v1_reads_the_last_v2_message():
+    # With --debug the log comes first and the message last (aws s3api list-buckets --debug).
+    log = (
+        "2026-12-03 09:34:41,512 - MainThread - awscli.clidriver - DEBUG - Arguments entered "
+        "to CLI: ['s3api', 'list-buckets', '--debug']\n"
+        'botocore.exceptions.EndpointConnectionError: Could not connect to the endpoint URL: "'
+        'http://127.0.0.1:9/"\n'
+    )
+    assert classify_v1(252, log + CLI_V2_PARSE + "Unknown options: --nope\n") == (
+        "rejected_unknown_option"
+    )
+    accepted = '\naws: [ERROR]: Could not connect to the endpoint URL: "http://127.0.0.1:9/"\n'
+    assert (
+        classify_v1(255, CLI_V2_PARSE + "Unknown options: --nope\n" + accepted) == "accepted_by_cli"
+    )
+
+
+def test_the_v2_marker_is_not_in_any_v1_run_of_the_pilot():
+    # So reading from the marker cannot change how a CLI v1 run is named.
+    assert not [row for row in PILOT_ROWS if levels.CLI_V2_ERROR_PREFIX in (row["err"] or "")]
+    assert classify_v1(2, "aws: error: argument --max-items: expected one argument") == (
+        "rejected_argument_syntax"
+    )
+
+
 def test_pilot_sample_is_the_800_commands():
     assert len(PILOT_ROWS) == 800
     assert len({(row["file"], row["idx"]) for row in PILOT_ROWS}) == 800
@@ -266,3 +463,26 @@ def test_plan_v1_fixes_the_pipe_the_pilot_passed_to_the_cli():
     argv, _skip = plan_v1({"code": row["cmd"], "language": "bash"})
     assert argv[-6:-4] == ["--query", "loa.loaContent"]
     assert "--decode" not in argv
+
+
+# --- CLI v2's S3 transfers, through the Common Runtime ---------------------------------------
+
+CRT_REFUSED = (
+    "download failed: s3://amzn-s3-demo-bucket/stream.txt to - "
+    "AWS_IO_SOCKET_CONNECTION_REFUSED: socket connection refused."
+)
+CRT_DNS = (
+    "delete failed: s3://arn:aws:s3:us-west-2:123456789012:accesspoint/myaccesspoint/mykey "
+    "AWS_IO_DNS_QUERY_FAILED: A nonrecoverable failure when query to dns occurred."
+)
+
+
+@pytest.mark.parametrize("stderr", [CRT_REFUSED, CRT_DNS])
+def test_a_crt_transfer_stopped_by_the_dead_network_was_accepted_by_the_cli(stderr):
+    # Both texts are what 2.43.2 printed for s3/cp.rst#14 and s3/rm.rst#4 with networking off.
+    assert levels.classify_v1(1, stderr) == "accepted_by_cli"
+
+
+def test_a_crt_error_that_is_not_about_the_network_is_not_a_pass():
+    stderr = "upload failed: ./a to s3://b/a AWS_ERROR_FILE_INVALID_PATH: Invalid file path."
+    assert levels.classify_v1(1, stderr) == "other"
