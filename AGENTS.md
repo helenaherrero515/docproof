@@ -4,7 +4,7 @@ DocProof finds broken code in docs, fixes it, and proves each fix by running it 
 
 ## Current state
 
-Days 1 and 2 are built. `docproof scan` ingests RST and Markdown, runs commands at V1 in the Docker sandbox, triages failures with rules that read the AWS service models, and checks documented output keys against them. `docproof fix` runs the repair agent on records triaged to repair. Implemented modules: `ingest/rst.py`, `ingest/markdown.py`, `extract/shell.py`, `extract/facts.py` (output pairing only), `sandbox/levels.py`, `sandbox/runner.py`, `triage/rules.py`, `triage/classify.py`, `sie.py`, `retrieve/sources/aws.py` (service models only), `verify/shape.py` (model check only), `agent/policy.py`, `agent/audit.py`, `agent/tools.py`, `agent/repair.py`, `cli.py` (scan and fix). Everything else under `docproof/` is still a stub whose docstring states its job. No live SIE or Claude call has been made yet: there are no keys, so both are tested against fakes. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Days 1 to 3 are built. `docproof scan` ingests RST, Markdown and PDF (through SIE), runs commands at V1 in the Docker sandbox and, with `--level V2`, against the Moto emulator, triages failures with rules that read the AWS service models, and checks documented output keys against them. `docproof fix` screens each page for planted instructions, runs the repair agent on records triaged to repair, reruns every fix on its own and asks SIE whether it still matches the prose. `docproof report` writes the JSON and Markdown report, `docproof pr` opens a PR in a fork after a recorded approval, and `docproof label` collects hand labels. Two targets exist: AWS CLI 1.46.3 (`docproof-sandbox`) and 2.43.2 (`docproof-sandbox-v2`). Still stubs, each with a docstring that states its job: `ingest/notebook.py`, `retrieve/index.py`, `retrieve/rerank.py`, `sandbox/fixtures.py`, `report/html.py`, `eval/backtest.py`, `eval/ablate.py`, `eval/metrics.py`; `docproof eval` exits with "not implemented yet". No live SIE or Claude call has been made yet: there are no keys, so both are tested against fakes, and the exit checks of days 2 and 3 are open. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Where to look
 
@@ -45,13 +45,17 @@ pytest -m sie -rs               # live SIE calls; skipped without SIE_API_KEY
 ruff check .
 docproof --help
 docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .   # needed before `docproof scan`
+docker build -f docker/moto.Dockerfile -t docproof-moto .         # needed for `--level V2`
+docker build -f docker/sandbox-v2.Dockerfile -t docproof-sandbox-v2 .   # awscli==2.x targets
 ```
 
 - Python 3.11 minimum, 3.12 target. Integrations are optional extras: `agent`, `sie`, `emulator`. The `sie` extra needs 3.12. The SDKs are imported lazily, so the test suite passes with only `dev` installed.
 - `triage` must not import from `retrieve`. A rule that needs the service models takes a `lookup` argument, and `cli.py` passes `retrieve.sources.aws.inspect_command` in.
-- The service models are data copied out of the sandbox image into `.docproof/models/` (gitignored). The table of CLI customizations in `retrieve/sources/aws.py` belongs to awscli 1.46.3: regenerate it when the pinned version changes.
+- The service models are data copied out of the sandbox image into `.docproof/models/` (gitignored). The table of CLI customizations in `retrieve/sources/aws.py` belongs to awscli 1.46.3: regenerate it when the pinned version changes. The tables for CLI v2 belong to 2.43.2.
 - A package imports only from packages earlier in the pipeline and from `docproof.sie`. Order: `ingest`, `extract`, `sandbox`, `triage`, `retrieve`, `agent`, `verify`, `report`; `eval` drives all of them.
-- Only `docproof.sie` talks to SIE. Only `docproof.sandbox` executes snippet code. Only `docproof.agent.policy` allows or denies a tool call.
+- Only `docproof.sie` talks to SIE. Only `docproof.sandbox` executes snippet code. Only `docproof.agent.policy` allows or denies a tool call. Only `docproof.agent.approval` records a person's yes, and only `docproof.report.pr` pushes.
+- `fix.level` is written by `docproof.verify.rerun` and by nothing else after it. The report reads the level through `report.json_report.verified_level`.
+- Write Python files with an editor, not through a shell heredoc: Git Bash halves the backslashes.
 - Change the snippet schema and `docs/DATA_MODEL.md` before code that depends on the change.
 - `pilot/` is reference material kept as it was run. Port from it; do not import from it or edit it.
 - `tests/golden/` must stay green. Add a golden case whenever a false alarm is fixed.

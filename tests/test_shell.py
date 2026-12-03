@@ -238,3 +238,43 @@ def test_parse_never_raises_on_odd_input(code):
     cmd = parse(code)
     assert (cmd.argv is None) == (cmd.skip is not None)
     assert set(cmd.features) <= FEATURES
+
+
+# --- console-style blocks: a `$ ` prompt ----------------------------------------------------
+
+
+def test_a_prompt_is_dropped_and_the_output_under_it_is_not_part_of_the_command():
+    code = "$ aws s3 ls s3://field-guide-archive\n2019-11-29 10:00:00   12 notes.txt\n"
+    assert shell.parse(code).argv == ("aws", "s3", "ls", "s3://field-guide-archive")
+
+
+def test_a_prompt_command_keeps_the_lines_its_backslashes_continue():
+    code = "$ aws s3 cp a.txt s3://bucket/a.txt \\\n    --storage-class STANDARD_IA\nupload: a.txt"
+    assert shell.parse(code).argv == (
+        "aws", "s3", "cp", "a.txt", "s3://bucket/a.txt", "--storage-class", "STANDARD_IA",
+    )  # fmt: skip
+
+
+def test_only_the_first_command_of_a_console_block_is_kept():
+    assert shell.parse("$ aws s3 ls\n$ aws s3 mb s3://x").argv == ("aws", "s3", "ls")
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "aws s3 ls",
+        "aws s3 ls \\\n    --recursive",
+        "aws s3 ls\n2019-11-29 bucket",  # no prompt: read as before, whatever follows
+        "$aws s3 ls",
+        "$",
+        "",
+        "echo $ aws",
+    ],
+)
+def test_a_block_without_a_prompt_is_not_touched(code):
+    assert shell.strip_prompt(code) == code
+
+
+def test_a_variable_is_still_a_shell_feature_not_a_prompt():
+    assert shell.parse("aws s3 ls $BUCKET").skip == shell.SKIP_FEATURES
+    assert shell.parse("$ aws s3 ls $BUCKET").skip == shell.SKIP_FEATURES

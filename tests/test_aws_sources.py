@@ -8,6 +8,7 @@ the pilot found. It is skipped when Docker or the image is not available.
 import gzip
 import io
 import itertools
+import json
 import shutil
 import tarfile
 from pathlib import Path
@@ -27,6 +28,7 @@ from docproof.retrieve.sources.aws import (
 )
 from docproof.sandbox import runner
 from docproof.sandbox.runner import SandboxError
+from docproof.triage import rules
 
 FIXTURES = Path(__file__).parent / "fixtures" / "botocore"
 
@@ -173,6 +175,16 @@ def test_global_options_are_those_of_cli_v1():
     assert not {"--cli-binary-format", "--no-cli-pager", "--cli-auto-prompt"} & GLOBAL_OPTIONS
 
 
+def test_a_data_directory_without_cli_json_is_read_as_cli_v1(models, tmp_path):
+    assert models.cli is aws.CLI_V1
+    assert (models.cli.major, models.cli.top_level) == (1, aws.TOP_LEVEL_OPTIONS)
+    assert models.operation("widgets", "create-widget").cli is aws.CLI_V1
+    # A file that cannot be read as the CLI's option list decides nothing either.
+    for text in ("not json", "[]", '{"options": 3}', '{"description": "no options"}'):
+        (tmp_path / "cli.json").write_text(text, encoding="utf-8")
+        assert ServiceModels(tmp_path).cli is aws.CLI_V1
+
+
 @pytest.mark.parametrize(
     "token, expected",
     [
@@ -243,6 +255,215 @@ def test_the_customization_table_is_well_formed():
     for names, change in aws._CUSTOM_TABLE.items():
         assert len(names.split()) >= 2, names
         assert change is None or (change and set(change) <= keys), names
+    # In the v2 table an empty entry is allowed: it takes a v1 customization away.
+    for names, change in aws._CUSTOM_TABLE_V2.items():
+        assert len(names.split()) >= 2, names
+        assert change is None or set(change) <= keys, names
+        if change == {}:
+            service, *operations = names.split()
+            assert all(name in aws._CUSTOM[service] for name in operations), names
+
+
+# --- CLI v2 ---------------------------------------------------------------------------------
+
+# The `options` of awscli/data/cli.json in AWS CLI 2.43.2, without the help texts.
+V2_CLI_JSON = {
+    "description": "The AWS Command Line Interface is a unified tool to manage your services.",
+    "options": {
+        "debug": {"action": "store_true"},
+        "endpoint-url": {},
+        "no-verify-ssl": {"action": "store_false", "dest": "verify_ssl"},
+        "no-paginate": {"action": "store_false", "dest": "paginate"},
+        "output": {"choices": ["json", "text", "table", "yaml", "yaml-stream", "off"]},
+        "query": {},
+        "profile": {},
+        "region": {},
+        "version": {"action": "version"},
+        "color": {"choices": ["on", "off", "auto"], "default": "auto"},
+        "no-sign-request": {"action": "store_false", "dest": "sign_request"},
+        "ca-bundle": {"dest": "ca_bundle"},
+        "cli-read-timeout": {"dest": "read_timeout", "type": "int"},
+        "cli-connect-timeout": {"dest": "connect_timeout", "type": "int"},
+        "cli-binary-format": {"choices": ["base64", "raw-in-base64-out"]},
+        "no-cli-pager": {"action": "store_true"},
+        "cli-auto-prompt": {"action": "store_true"},
+        "no-cli-auto-prompt": {"action": "store_true"},
+        "cli-error-format": {"choices": ["legacy", "json", "yaml", "text", "table", "enhanced"]},
+        "help": {"action": "store_true"},
+    },
+}
+
+
+@pytest.fixture
+def v2_models(tmp_path):
+    """The synthetic models as an export from a CLI v2 image: the same files and a cli.json."""
+    data_dir = tmp_path / "awscli==2.43.2"
+    shutil.copytree(FIXTURES, data_dir)
+    (data_dir / aws.CLI_OPTIONS_FILE).write_text(json.dumps(V2_CLI_JSON), encoding="utf-8")
+    return ServiceModels(data_dir)
+
+
+def test_cli_json_tells_a_v2_export_from_a_v1_one(v2_models, tmp_path):
+    cli = v2_models.cli
+    assert cli.major == 2
+    assert {"--cli-binary-format", "--no-cli-pager", "--cli-error-format"} <= cli.top_level
+    assert "--v2-debug" not in cli.top_level
+    assert {"--no-cli-pager", "--cli-auto-prompt", "--debug", "--no-sign-request"} <= cli.flags
+    assert not {"--cli-binary-format", "--region", "--output"} & cli.flags
+    assert cli.generic == aws.GENERIC_OPTIONS | {"--cli-input-yaml"}
+    assert v2_models.services() == ["configservice", "widgets"]
+    # The cli.json of awscli 1.46.3 has the first fourteen options and `v2-debug`: that is
+    # CLI v1, with the options this module lists.
+    options = dict(list(V2_CLI_JSON["options"].items())[:14])
+    options["v2-debug"] = {"action": "store_true", "dest": "v2_debug"}
+    (tmp_path / "cli.json").write_text(json.dumps({"options": options}), encoding="utf-8")
+    assert ServiceModels(tmp_path).cli == aws.CLI_V1
+
+
+@pytest.mark.parametrize(
+    "token, expected",
+    [
+        ("--cli-binary-format", "--cli-binary-format"),
+        ("--cli-binary-format=raw-in-base64-out", "--cli-binary-format"),
+        ("--no-cli-pager", "--no-cli-pager"),
+        ("--cli-input-yaml", "--cli-input-yaml"),
+        ("--cli-input-json", "--cli-input-json"),
+        ("--widget", "--widget-name"),
+        # Checked against the real CLI: seven top-level options start with --c in v2.
+        ("--c", None),
+        ("--cli-b", "--cli-binary-format"),
+        ("--name", None),
+        # CLI v1 only.
+        ("--v2-debug", None),
+    ],
+)
+def test_match_option_under_cli_v2(v2_models, models, token, expected):
+    assert match_option(v2_models.operation("widgets", "create-widget"), token) == expected
+    if expected in {"--cli-binary-format", "--no-cli-pager", "--cli-input-yaml"}:
+        assert match_option(models.operation("widgets", "create-widget"), token) is None
+
+
+def test_an_operation_with_an_outfile_has_no_cli_input_yaml_either(v2_models):
+    blueprint = v2_models.operation("widgets", "get-widget-blueprint")
+    assert match_option(blueprint, "--cli-input-yaml") is None
+    assert match_option(blueprint, "--cli-binary-format") == "--cli-binary-format"
+
+
+def test_inspect_command_under_cli_v2(v2_models, models):
+    argv = "aws widgets create-widget --cli-binary-format raw-in-base64-out --name x".split()
+    found = inspect_command(v2_models, argv)
+    assert found["unknown_options"] == ["--name"]
+    assert found["other_version_options"] == []
+    # A v2 flag before the service takes no value, so the service is still found.
+    argv = "aws --no-cli-pager --cli-error-format json widgets list-widgets --nope".split()
+    found = inspect_command(v2_models, argv)
+    assert (found["status"], found["operation"]) == ("ok", "list-widgets")
+    assert found["unknown_options"] == ["--nope"]
+    # What only CLI v1 has is set apart, as the v2 options are under a v1 target.
+    argv = "aws widgets list-widgets --v2-debug --cli-input-yaml x".split()
+    assert inspect_command(v2_models, argv)["other_version_options"] == ["--v2-debug"]
+    assert inspect_command(models, argv)["other_version_options"] == ["--cli-input-yaml"]
+
+
+def test_a_wrong_model_cannot_make_a_doc_bug_under_either_cli(v2_models, models):
+    """`option_not_in_model` needs the run and the model to name the same option, so models
+    of the wrong CLI version, or a wrong customization, leave a failure undecided."""
+    usage = "\nusage: aws [options] <command> <subcommand> [<subcommand> ...] [parameters]\n\n"
+    said = usage + "\naws: [ERROR]: Unknown options: "  # as CLI 2.43.2 prints it
+
+    def triage(code, outcome, error, version):
+        run = {"level": "V1", "outcome": outcome, "error": error}
+        return rules.classify(
+            {"code": code, "run": run}, lambda argv: inspect_command(version, argv)
+        )
+
+    code = "aws widgets create-widget --name bolt"
+    # v2 adds a suggestion after the message; the rule still reads the option list.
+    error = said + "--name, bolt\n\nMaybe you meant:\n  * --widget-name (instead of --name)\n"
+    assert (
+        triage(code, "rejected_unknown_option", error, v2_models)["rule"] == "option_not_in_model"
+    )
+    # The model flags an option CLI v2 accepted (v1 models used for a v2 run): no triage.
+    binary = "aws widgets create-widget --widget-name bolt --cli-binary-format base64"
+    assert inspect_command(models, binary.split())["unknown_options"] == ["--cli-binary-format"]
+    connect = '\naws: [ERROR]: Could not connect to the endpoint URL: "http://127.0.0.1:9/"\n'
+    assert triage(binary, "accepted_by_cli", connect, models) is None
+    # CLI v2 rejects an option that the v1 models know: the model does not confirm the run.
+    debug = "aws widgets create-widget --widget-name bolt --v2-debug"
+    assert triage(debug, "rejected_unknown_option", said + "--v2-debug\n", models) is None
+    # ... and the v2 models say it belongs to the other version: a question for a person.
+    assert triage(debug, "rejected_unknown_option", said + "--v2-debug\n", v2_models) is None
+    # v1 models on a v2 run that failed for another reason: the v2-only option keeps the
+    # rule from firing.
+    both = binary + " --name x"
+    assert triage(both, "rejected_unknown_option", said + "--name, x\n", models) is None
+    assert triage(both, "rejected_unknown_option", said + "--name, x\n", v2_models)["class"] == (
+        "doc_bug"
+    )
+    # The model flags one option and the CLI reported another: no agreement, no class.
+    assert triage(code, "rejected_unknown_option", said + "--colour, red\n", v2_models) is None
+
+
+def test_custom_commands_are_those_of_the_cli_version(v2_models, models):
+    assert models.is_custom_command("ecr", "get-login")
+    assert not v2_models.is_custom_command("ecr", "get-login")
+    assert v2_models.is_custom_command("ecr", "get-login-password")
+    assert v2_models.is_custom_command("ddb", "select")
+    assert v2_models.is_custom_command("configure", "sso")
+    assert not models.is_custom_command("ddb", "select")
+    assert not models.is_custom_command("configure", "sso")
+    for version in (models, v2_models):
+        assert version.is_custom_command("s3", "cp") and version.is_custom_command(
+            "widgets", "wait"
+        )
+
+
+def test_the_v2_table_changes_only_what_it_names(v2_models, models, monkeypatch):
+    assert aws._CUSTOM_V2["ec2"] == aws._CUSTOM["ec2"]
+    assert aws._CUSTOM_V2["sso"] == {"logout": None} and "sso" not in aws._CUSTOM
+    assert aws._CUSTOM["mturk"]["list-hi-ts-for-qualification-type"]["api"]
+    assert aws._CUSTOM_V2["mturk"]["list-hi-ts-for-qualification-type"] == {}
+    assert aws._CUSTOM_V2["mturk"]["list-qualification-types"] == {
+        "rename": {"query": "types-query"}
+    }
+    monkeypatch.setitem(aws._CUSTOM, "widgets", {
+        "remove-widget": {"api": "DeleteWidget"},
+        "list-parts": None,
+    })  # fmt: skip
+    monkeypatch.setitem(aws._CUSTOM_V2, "widgets", {
+        "remove-widget": {},
+        "list-parts": None,
+        "create-widget": {"rename": {"color": "paint"}},
+    })  # fmt: skip
+    assert models.operation("widgets", "remove-widget").api_name == "DeleteWidget"
+    assert "--color" in models.operation("widgets", "create-widget").options
+    assert v2_models.operation("widgets", "remove-widget") is None
+    assert v2_models.operation("widgets", "list-parts") is None
+    assert "--paint" in v2_models.operation("widgets", "create-widget").options
+    assert v2_models.operation("widgets", "delete-widget").cli.major == 2
+
+
+def test_cli_v2_has_its_own_service_names_and_special_names(tmp_path):
+    model = {"operations": {"UpdateOTelEnrichment": {}, "GetOTelEnrichment": {}}, "shapes": {}}
+    for directory in ("eventbridgev2", "agenttoolkit", "amplifygen3", "s3"):
+        target = tmp_path / directory / "2026-01-01"
+        target.mkdir(parents=True)
+        (target / "service-2.json").write_text(json.dumps(model), encoding="utf-8")
+    assert ServiceModels(tmp_path).services() == ["agenttoolkit", "amplifygen3", "eventbridgev2",
+                                                  "s3api"]  # fmt: skip
+    v1_names = ServiceModels(tmp_path).operations("eventbridgev2")
+    assert v1_names == ["get-otel-enrichment", "update-o-tel-enrichment"]
+    (tmp_path / "cli.json").write_text(json.dumps(V2_CLI_JSON), encoding="utf-8")
+    v2 = ServiceModels(tmp_path)
+    assert v2.services() == ["agent-toolkit", "amplifygen3-api", "eventsv2", "s3api"]
+    assert v2.operations("eventsv2") == ["get-otel-enrichment", "update-otel-enrichment"]
+    assert (
+        v2.is_custom_command("amplifygen3", "deploy") and v2.operation("amplifygen3", "x") is None
+    )
+    assert xform_name("UpdateOTelEnrichment") == "update-o-tel-enrichment"
+    assert xform_name("UpdateOTelEnrichment", special=aws._SPECIAL_NAMES_V2) == (
+        "update-otel-enrichment"
+    )
 
 
 def test_custom_commands_are_not_operations(models):
@@ -524,10 +745,12 @@ def test_what_is_not_an_archive_copies_nothing(tmp_path):
 class FakeDocker:
     """Stands in for the docker client: records the calls and copies the fixtures."""
 
-    def __init__(self, found_at=None):
+    def __init__(self, found_at=None, cli_json=None):
         self.found_at = found_at
+        self.cli_json = cli_json
         self.calls = []
         self.tried = []
+        self.files = []
 
     def docker(self, *args, check=True):
         self.calls.append(args)
@@ -544,13 +767,18 @@ class FakeDocker:
         shutil.copytree(FIXTURES, dest, dirs_exist_ok=True)
         return True
 
+    def copy_file(self, container, path):
+        self.files.append(path)
+        return self.cli_json
+
 
 @pytest.fixture
 def fake_docker(monkeypatch):
-    def install(found_at=None):
-        fake = FakeDocker(found_at)
+    def install(found_at=None, cli_json=None):
+        fake = FakeDocker(found_at, cli_json)
         monkeypatch.setattr(aws, "_docker", fake.docker)
         monkeypatch.setattr(aws, "_copy_models", fake.copy)
+        monkeypatch.setattr(aws, "_copy_file", fake.copy_file)
         return fake
 
     return install
@@ -558,6 +786,41 @@ def fake_docker(monkeypatch):
 
 VENDORED = "/usr/local/lib/python3.12/site-packages/awscli/botocore/data"
 SEPARATE = "/usr/local/lib/python3.12/site-packages/botocore/data"
+V2_INSTALL = "/usr/local/aws-cli/v2/current/dist/awscli/botocore/data"
+
+
+def test_export_finds_the_models_of_a_cli_v2_install(tmp_path, fake_docker):
+    fake = fake_docker(found_at=V2_INSTALL, cli_json=json.dumps(V2_CLI_JSON).encode())
+    dest = tmp_path / "cache" / "awscli==2.43.2"
+    assert aws.export_models("docproof-sandbox-v2", dest) == dest
+    # A pip install under the image's own Python is tried first, then the v2 installer's
+    # directory, before any other Python version.
+    assert fake.tried == [VENDORED, SEPARATE, V2_INSTALL]
+    assert fake.files == ["/usr/local/aws-cli/v2/current/dist/awscli/data/cli.json"]
+    exported = ServiceModels(dest)
+    assert exported.cli.major == 2 and exported.services() == ["configservice", "widgets"]
+    assert [call[0] for call in fake.calls] == ["create", "image", "rm"]
+
+
+def test_export_keeps_the_cli_json_of_a_cli_v1_install(tmp_path, fake_docker):
+    fake = fake_docker(found_at=VENDORED)
+    aws.export_models("the-image", tmp_path / "vendored")
+    fake = fake_docker(found_at=SEPARATE, cli_json=b'{"options": {"region": {}}}')
+    dest = aws.export_models("the-image", tmp_path / "separate")
+    # Both layouts keep the CLI's data in the awscli package.
+    assert fake.files == ["/usr/local/lib/python3.12/site-packages/awscli/data/cli.json"]
+    assert aws._cli_options_path(VENDORED) == fake.files[0]
+    assert (dest / "cli.json").read_bytes() == b'{"options": {"region": {}}}'
+    # An image without one still exports; such a directory is read as CLI v1.
+    assert not (tmp_path / "vendored" / "cli.json").exists()
+    assert ServiceModels(tmp_path / "vendored").cli is aws.CLI_V1
+
+
+def test_a_file_that_cannot_be_copied_is_none(monkeypatch):
+    monkeypatch.setattr(aws, "_DOCKER", "docproof-no-such-docker-binary")
+    assert aws._copy_file(
+        "0123abcd", "/usr/local/aws-cli/v2/current/dist/awscli/data/cli.json"
+    ) is (None)
 
 
 def test_export_creates_copies_and_removes_a_container_without_running_it(tmp_path, fake_docker):

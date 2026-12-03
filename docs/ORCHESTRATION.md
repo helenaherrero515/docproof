@@ -142,10 +142,12 @@ Approval is a terminal prompt in v0.1.
 
 | Command | Drives | Stops before |
 | --- | --- | --- |
-| `docproof scan` | Steps 1 to 4: ingest, extract, run, triage | Any repair |
-| `docproof fix` | Steps 5 to 7 today: evidence, repair and the V1 rerun for records that triage sends to repair. Writes the `fix` and `repair` sections | Any push or PR: neither exists yet |
+| `docproof scan` | Steps 1 to 4: ingest (a PDF goes through SIE document-to-markdown), extract, run, triage. `--level V2` also runs what passed V1 against the emulator | Any repair |
+| `docproof fix` | Steps 5 to 7: the injection screen, evidence, repair, an independent rerun of each fix (V0, V1, and V2 with `--level V2`) and the intent check. Writes `screen`, `evidence`, `repair`, `fix` and `verify` | Any push or PR |
+| `docproof report` | Step 8: `report.json` and `report.md` for a scan or a fix run, with the audit log summarized | n/a |
+| `docproof pr` | Step 8: commits the verified fixes to a new branch of a clone, shows the diff and asks for approval, then pushes to the fork and opens the PR there | The push, until a person types "yes" |
 | `docproof eval` | Backtest and ablation arms over pinned manifests | n/a |
-| `docproof label` | Hand labeling of sampled failures | n/a |
+| `docproof label` | Hand labeling of sampled failures to a CSV | n/a |
 
 ## Build orchestration
 

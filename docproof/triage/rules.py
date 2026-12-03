@@ -165,3 +165,30 @@ def classify(record: dict, lookup: Lookup | None = None) -> dict | None:
             "rule": "option_not_in_model",
         }
     return None
+
+
+# V2 outcome -> (rule id, class). The emulator's own answer names these without a second
+# reading. `service_error` is left out on purpose: the emulator validated the request and
+# refused it, which can be a doc bug, a missing fixture or Moto being stricter than AWS.
+_V2_RULES = {
+    "emulator_not_implemented": ("v2_emulator_not_implemented", "emulator_gap"),
+    "emulator_error": ("v2_emulator_error", "emulator_gap"),
+    "missing_resource": ("v2_missing_resource", "needs_fixture"),
+    "already_exists": ("v2_already_exists", "needs_fixture"),
+    "emulator_unreachable": ("v2_emulator_unreachable", "environment_or_harness"),
+    "sandbox_error": ("v2_sandbox_error", "environment_or_harness"),
+}
+
+
+def classify_v2(record: dict) -> dict | None:
+    """The triage section for a command that did not execute against the emulator, or
+    None when it executed, never ran at V2, or the outcome leaves more than one reading.
+
+    Reads record["v2"]["outcome"]. None of these classes is `doc_bug`: an emulator that
+    cannot run a command says nothing about the doc."""
+    outcome = (record.get("v2") or {}).get("outcome") or ""
+    found = _V2_RULES.get(outcome)
+    if found is None:
+        return None
+    rule, triage_class = found
+    return {"class": triage_class, "classify_score": None, "decide_p": None, "rule": rule}

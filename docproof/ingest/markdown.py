@@ -3,7 +3,12 @@
 Emits one inventory entry per fenced code block with file, line and language (FR-1).
 The fence's info string decides the kind: shell and Python are commands, data formats
 are config, a fence with no language is output. A language outside the project's scope
-is recorded as written and marked pseudo-code, so nothing downstream tries to run it."""
+is recorded as written and marked pseudo-code, so nothing downstream tries to run it.
+
+One fence with no language is not output: a block that starts with `aws `, with or
+without a `$ ` prompt, is a command, as it is for the RST ingester. Converted documents
+(`docproof.ingest.pdf`) and hand-written pages both leave the language off such blocks.
+The code is still kept as written, prompt included."""
 
 import re
 
@@ -45,6 +50,15 @@ def _language(info: str) -> str:
     return _ALIASES.get(name, name)
 
 
+def bare_block(code: str) -> tuple[str, str]:
+    """Kind and language of a code block that names no language."""
+    if code.lstrip().startswith(("aws ", "$ aws ")):
+        # A line ending in ^ is a Windows cmd continuation: the block is not bash.
+        windows = any(line.rstrip().endswith("^") for line in code.splitlines())
+        return "command", "cmd" if windows else "bash"
+    return "output", "text"
+
+
 def parse(text: str, file: str) -> list[dict]:
     """Return one partial snippet record per fenced code block in a Markdown document."""
     lines = split_lines(text)
@@ -68,9 +82,13 @@ def parse(text: str, file: str) -> list[dict]:
         if first is None:
             continue
         last = max(n for n, line in enumerate(body) if line)
-        language = _language(info)
-        kind = _KINDS.get(language, "pseudo-code")
-        blocks.append((start + first + 1, kind, language, "\n".join(body[first : last + 1])))
+        code = "\n".join(body[first : last + 1])
+        if info.strip():
+            language = _language(info)
+            kind = _KINDS.get(language, "pseudo-code")
+        else:
+            kind, language = bare_block(code)
+        blocks.append((start + first + 1, kind, language, code))
     return to_records(file, blocks)
 
 

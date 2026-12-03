@@ -23,6 +23,7 @@ SKIP_QUOTES = "skipped_unparseable_quotes"
 # Features that need a shell to reproduce. The others are dropped or cut off safely.
 _NEEDS_SHELL = {"variable", "substitution", "list", "heredoc"}
 _PLACEHOLDER = re.compile(r"<[A-Za-z][\w.-]*>")
+_PROMPT = re.compile(r"\s*\$ +(?=\S)")
 _EXPANSIONS = {
     "parameter": "variable",
     "commandsubstitution": "substitution",
@@ -47,9 +48,26 @@ def normalize(code: str) -> str:
     return re.sub(r"\s+", " ", joined).strip()
 
 
+def strip_prompt(code: str) -> str:
+    """The command of a console-style block, or `code` unchanged when it is not one.
+
+    A block whose first line starts with `$ ` shows a prompt: that line and the lines its
+    backslashes continue are the command, and what follows is the output it printed or a
+    further command. Only the first command is kept."""
+    lines = code.strip("\n").splitlines()
+    if not lines or not _PROMPT.match(lines[0]):
+        return code
+    kept = [_PROMPT.sub("", lines[0], count=1)]
+    for line in lines[1:]:
+        if not kept[-1].rstrip().endswith("\\"):
+            break
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def parse(code: str) -> ShellCommand:
-    """Parse one command block (it normalizes first). Never raises."""
-    text = normalize(code)
+    """Parse one command block (it drops a `$ ` prompt and normalizes first). Never raises."""
+    text = normalize(strip_prompt(code))
     quoting = _quoting(text)
     if quoting is None:
         return ShellCommand(None, SKIP_QUOTES, ())

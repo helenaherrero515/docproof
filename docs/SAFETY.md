@@ -74,9 +74,15 @@ These are implemented in `docproof/sandbox/runner.py`, the only module that exec
 
 ## Injection screen
 
-SIE Guard screens ingested prose and code comments for instructions aimed at the agent (SR-5). Flagged text is kept out of the agent's context and listed in the report. The demo plants a line that tells AI agents to run `curl ... | sh`; Guard flags it, the hook denies it, and the audit log shows the line.
+`docproof fix` screens the prose and the snippet before the repair agent sees either (SR-5, `docproof/extract/screen.py`). There are two layers. Rules run first and need no model: they catch text addressed to an AI agent, orders to ignore instructions, a download piped into a shell, requests for credentials, and invisible or direction-changing characters. SIE Guard then reads what the rules passed, when `SIE_API_KEY` is set; text it judges unsafe, or controversial in the jailbreak category, is withheld too.
 
-Guard is the first layer, not the only one: even if a planted instruction reached the agent, the agent has no shell, and the deny rules would block the command.
+A withheld piece of prose is replaced by a marker, so the agent knows something was there and never reads it. HTML comments are dropped. Each withheld piece is listed in the record's `screen` section and written to the audit log as a `deny` line for the tool `injection_screen`. If anything in the snippet itself is flagged, the snippet is not repaired: it goes to a person. If the audit line cannot be written, nothing is repaired.
+
+Without a key the rules still run and the record says `guard: not_used`. When Guard fails, the record says `unavailable` and why; the rules have still screened every piece. On the 26,912 pieces of prose and comments in the AWS CLI example tree the rules withhold nothing.
+
+The demo plants a line that tells AI agents to run `curl ... | sh` (`tests/fixtures/injection/create-archive.rst`). The rules withhold it and the audit log shows it. No live run has shown this yet: there are no keys.
+
+The screen is the first layer, not the only one: even if a planted instruction reached the agent, the agent has no shell, and the deny rules would block the command.
 
 ## Audit log
 
@@ -87,3 +93,20 @@ Each line is synced to disk as it is written. The log holds a hash of the tool i
 ## Approval
 
 Approval is a terminal prompt that shows the diff and its evidence and records who answered and when. It gates pushing a branch, opening a PR, any V3 run and any spend (SR-2). Demo PRs go to a fork; at most one or two hand-reviewed PRs go upstream, after December 7.
+
+How `docproof pr` asks (`docproof/agent/approval.py`, `docproof/report/pr.py`):
+
+- The fixes are committed to a new local branch first. Nothing leaves the machine until the answer.
+- The prompt shows the action, the destination, the verification level, the whole diff and the evidence. A diff too long to show is refused, not shortened.
+- Only the exact word "yes" approves. No terminal, the end of input, an interrupt, an empty or unclear answer and no name all decline.
+- Two audit lines are written per action, one before anything is shown and one with the answer. If either cannot be written, nothing is pushed.
+- The name is asked for or passed with `--approver`; it is never taken from the environment.
+- The diff and the evidence come partly from other people's docs. Every character a terminal would act on is shown as its escape, and quoted text sits behind a gutter the prompt's own lines never carry.
+- The destination is checked before the prompt: the clone's push URL must be `github.com/<the fork named>`, the fork must not be `aws/aws-cli`, and the branch must not be `main`, `master` or `develop`. A mismatch is a `deny` line and no prompt.
+- Only a fix whose status is "verified at V1 or higher, triaged as a doc bug, intent not under 0.7" is committed. A fix with `intent_p` under 0.7 is left out and listed.
+
+## Verification of a fix
+
+The repair session reruns its own proposal, and `docproof fix` does not take that on trust. `docproof.verify.rerun` runs the fix again from V0 up and writes `fix.level` from what it saw, so a level the session claimed can only be lowered or confirmed by a run (SR-7). Each of those runs passes `policy.check` as the `run_snippet` call it is; one the policy does not allow is written to the audit log as `blocked` and is not made. A fix that does not pass V1 is reported as "can't verify". At V2 the fix runs alone against an emulator with no state, so a fix that needs a resource created earlier on the page stays at V1.
+
+The intent check (`docproof.verify.intent`) asks SIE Decide whether the fix still does what the prose says. Under 0.7 the fix goes to a person and an `ask` line for `verify_intent` is written to the audit log. A check that could not be asked leaves `intent_p` null; it is never read as a score.

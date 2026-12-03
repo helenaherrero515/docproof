@@ -1,0 +1,85 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Length 1126 >>
+stream
+BT
+/F2 18 Tf 1 0 0 1 72 718 Tm (Field Guide to the Archive Bucket) Tj
+/F1 11 Tf 1 0 0 1 72 702 Tm (A short tutorial written for the DocProof test suite. All names are made up.) Tj
+/F2 13 Tf 1 0 0 1 72 664 Tm (1. Create the bucket) Tj
+/F1 11 Tf 1 0 0 1 72 648 Tm (Create a bucket to hold the archive:) Tj
+/F3 10 Tf 1 0 0 1 72 632 Tm (aws s3 mb s3://field-guide-archive) Tj
+/F1 11 Tf 1 0 0 1 72 616 Tm (The command prints the name of the new bucket:) Tj
+/F3 10 Tf 1 0 0 1 72 600 Tm (make_bucket: field-guide-archive) Tj
+/F2 13 Tf 1 0 0 1 72 562 Tm (2. Tag it) Tj
+/F1 11 Tf 1 0 0 1 72 546 Tm (Tags make the bucket easy to find later:) Tj
+/F3 10 Tf 1 0 0 1 72 530 Tm (aws s3api put-bucket-tagging --bucket field-guide-archive \\) Tj
+/F3 10 Tf 1 0 0 1 72 514 Tm (    --tagging ìTagSet=[{Key=team,Value=docs}]î) Tj
+/F2 13 Tf 1 0 0 1 72 476 Tm (3. Upload the notes) Tj
+/F1 11 Tf 1 0 0 1 72 460 Tm (Infrequent access is cheaper for files that are rarely read:) Tj
+/F3 10 Tf 1 0 0 1 72 444 Tm (aws s3 cp notes.txt s3://field-guide-archive/notes.txt \\) Tj
+/F1 9 Tf 1 0 0 1 72 40 Tm (Field Guide) Tj
+/F1 9 Tf 1 0 0 1 530 40 Tm (1) Tj
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 919 >>
+stream
+BT
+/F3 10 Tf 1 0 0 1 72 724 Tm (    --storage-class STANDARD_IA) Tj
+/F2 13 Tf 1 0 0 1 72 686 Tm (4. List what is there) Tj
+/F3 10 Tf 1 0 0 1 72 670 Tm ($ aws s3 ls s3://field-guide-archive ñrecursive) Tj
+/F2 13 Tf 1 0 0 1 72 632 Tm (5. Check from Python) Tj
+/F3 10 Tf 1 0 0 1 72 616 Tm (import boto3) Tj
+/F3 10 Tf 1 0 0 1 72 600 Tm (listing = boto3.client\("s3"\).list_objects_v2\(Bucket="field-guide-archive"\)) Tj
+/F3 10 Tf 1 0 0 1 72 584 Tm (for item in listing["Contents"]:) Tj
+/F3 10 Tf 1 0 0 1 72 568 Tm (    print\(item["Key"]\)) Tj
+/F2 13 Tf 1 0 0 1 72 530 Tm (6. Clean up) Tj
+/F1 11 Tf 1 0 0 1 72 514 Tm (- Empty the bucket:) Tj
+/F3 10 Tf 1 0 0 1 72 498 Tm (    aws s3 rm s3://field-guide-archive --recursive) Tj
+/F1 11 Tf 1 0 0 1 72 482 Tm (- Remove it:) Tj
+/F3 10 Tf 1 0 0 1 72 466 Tm (    aws s3 rb s3://field-guide-archive) Tj
+/F1 9 Tf 1 0 0 1 72 40 Tm (Field Guide) Tj
+/F1 9 Tf 1 0 0 1 530 40 Tm (2) Tj
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000273 00000 n 
+0000000419 00000 n 
+0000000516 00000 n 
+0000000618 00000 n 
+0000000713 00000 n 
+0000001891 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+2861
+%%EOF

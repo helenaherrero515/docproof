@@ -265,3 +265,231 @@ def test_an_unavailable_model_leaves_failures_undecided(widget_docs, tmp_path, m
     assert scan_widgets(widget_docs, out, "--no-models", "--model-triage") == 0
     assert "triage" not in read(out)[0]
     assert "model triage stopped, 1 left undecided" in capsys.readouterr().err
+
+
+# --- V2, against the emulator ---------------------------------------------------------------
+
+
+def emulator(outcome, ran=None):
+    def fake_run_v2(records, config=None, workers=4, on_result=None, **kwargs):
+        for index, record in enumerate(records):
+            if ran is not None:
+                ran.append((record["id"], config.image, workers))
+            record["v2"] = {"level": "V2", "outcome": outcome, "error": "", "output": "{}"}
+            if on_result:
+                on_result(index, None)
+
+    return fake_run_v2
+
+
+def by_id(path):
+    return {record["id"]: record for record in read(path)}
+
+
+@pytest.fixture
+def moto_ready(monkeypatch):
+    monkeypatch.setattr(sandbox.moto, "check_ready", lambda *args, **kwargs: None)
+
+
+@pytest.mark.parametrize(
+    "outcome, triage",
+    [
+        ("executed", None),
+        ("emulator_not_implemented", ("emulator_gap", "v2_emulator_not_implemented")),
+        ("emulator_error", ("emulator_gap", "v2_emulator_error")),
+        ("missing_resource", ("needs_fixture", "v2_missing_resource")),
+        ("already_exists", ("needs_fixture", "v2_already_exists")),
+        ("emulator_unreachable", ("environment_or_harness", "v2_emulator_unreachable")),
+        ("service_error", None),
+    ],
+)
+def test_level_v2_runs_what_passed_v1_and_triages_what_the_emulator_could_not_run(
+    widget_docs, moto_ready, tmp_path, monkeypatch, capsys, outcome, triage
+):
+    ran = []
+    monkeypatch.setattr(sandbox, "run_v2", emulator(outcome, ran))
+    out = tmp_path / "scan.jsonl"
+    assert scan_widgets(widget_docs, out, "--models", str(MODELS), "--level", "V2") == 0
+    records = {record["id"]: record for record in read(out)}
+    for record in records.values():
+        jsonschema.validate(record, SCHEMA)
+    # Only the command that passed V1 goes to the emulator, at most four at a time.
+    assert ran == [("create-widget.rst#1", "docproof-sandbox", 4)]
+    failed_v1 = records["create-widget.rst#0"]
+    assert "v2" not in failed_v1 and failed_v1["triage"]["rule"] == "option_not_in_model"
+    passed_v1 = records["create-widget.rst#1"]
+    assert passed_v1["run"]["outcome"] == "accepted_by_cli"
+    assert passed_v1["v2"]["outcome"] == outcome
+    if triage is None:
+        assert "triage" not in passed_v1
+    else:
+        assert (passed_v1["triage"]["class"], passed_v1["triage"]["rule"]) == triage
+        assert passed_v1["triage"]["class"] != "doc_bug"
+    printed = capsys.readouterr().out
+    assert "ran 1 commands at V2 against the emulator" in printed
+    assert f"verified at V2: {1 if outcome == 'executed' else 0}" in printed
+    unexplained = 1 if outcome == "service_error" else 0
+    assert f"{unexplained} of them for a reason no rule names" in printed
+
+
+def test_a_command_that_only_passed_v1_is_not_reported_above_v1(
+    widget_docs, moto_ready, tmp_path, monkeypatch
+):
+    from docproof.report.json_report import status_of
+
+    monkeypatch.setattr(sandbox, "run_v2", emulator("emulator_not_implemented"))
+    out = tmp_path / "scan.jsonl"
+    assert scan_widgets(widget_docs, out, "--no-models", "--level", "V2") == 0
+    status = status_of(by_id(out)["create-widget.rst#1"])
+    assert (status.status, status.level) == ("passed", "V1")
+    monkeypatch.setattr(sandbox, "run_v2", emulator("executed"))
+    assert scan_widgets(widget_docs, out, "--no-models", "--level", "V2") == 0
+    status = status_of(by_id(out)["create-widget.rst#1"])
+    assert (status.status, status.level) == ("passed", "V2")
+
+
+def test_without_level_v2_the_emulator_is_never_touched(widget_docs, tmp_path, monkeypatch):
+    def never(*args, **kwargs):
+        raise AssertionError("the emulator was used")
+
+    monkeypatch.setattr(sandbox.moto, "check_ready", never)
+    monkeypatch.setattr(sandbox, "run_v2", never)
+    out = tmp_path / "scan.jsonl"
+    assert scan_widgets(widget_docs, out, "--no-models") == 0
+    assert all("v2" not in record for record in read(out))
+
+
+def test_level_v2_stops_before_any_run_when_the_emulator_image_is_missing(
+    widget_docs, tmp_path, monkeypatch, capsys
+):
+    def not_built(*args, **kwargs):
+        raise runner.SandboxError("Emulator image 'docproof-moto' is not built.")
+
+    monkeypatch.setattr(sandbox.moto, "check_ready", not_built)
+    out = tmp_path / "scan.jsonl"
+    assert scan_widgets(widget_docs, out, "--no-models", "--level", "V2") == 1
+    assert "is not built" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_an_emulator_that_dies_leaves_the_v1_results_standing(
+    widget_docs, moto_ready, tmp_path, monkeypatch, capsys
+):
+    def dies(records, config=None, workers=4, on_result=None, **kwargs):
+        raise runner.SandboxError("Docker daemon is not reachable")
+
+    monkeypatch.setattr(sandbox, "run_v2", dies)
+    out = tmp_path / "scan.jsonl"
+    assert scan_widgets(widget_docs, out, "--no-models", "--level", "V2") == 0
+    records = read(out)
+    assert all("v2" not in record for record in records)
+    assert by_id(out)["create-widget.rst#1"]["run"]["outcome"] == "accepted_by_cli"
+    captured = capsys.readouterr()
+    assert "V2 did not run (Docker daemon is not reachable)" in captured.err
+    assert "at V2 against the emulator" not in captured.out
+
+
+def test_the_image_follows_the_target_unless_one_is_named(widget_docs, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(runner, "check_ready", lambda config: seen.append(config.image))
+    out = tmp_path / "scan.jsonl"
+    for extra in ((), ("--image", "mine")):
+        args = ["scan", str(widget_docs), "--out", str(out), "--no-models", *extra]
+        assert cli.main([*args, "--target", "awscli==1.46.3"]) == 0
+        assert cli.main([*args, "--target", "awscli==2.43.2"]) == 0
+    assert seen == ["docproof-sandbox", "docproof-sandbox-v2", "mine", "mine"]
+
+
+# --- a PDF ----------------------------------------------------------------------------------
+
+PDF = ROOT / "tests" / "fixtures" / "pdf" / "field-guide.pdf"
+CONVERTED = ROOT / "tests" / "fixtures" / "pdf" / "field-guide.converted.md"
+
+
+@pytest.fixture
+def pdf_docs(tmp_path, monkeypatch, fake_sandbox):
+    """A docs directory with one PDF and one RST page, and no SIE key."""
+    import shutil
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SIE_API_KEY", raising=False)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    shutil.copy(PDF, docs / "field-guide.pdf")
+    (docs / "create-widget.rst").write_text(WRONG_OPTION, encoding="utf-8")
+    return docs
+
+
+def save_conversion(where):
+    import hashlib
+
+    saved = where / ".docproof" / "markdown" / f"{hashlib.sha256(PDF.read_bytes()).hexdigest()}.md"
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(CONVERTED.read_bytes())
+    return saved
+
+
+def test_a_pdf_is_scanned_from_its_saved_conversion(pdf_docs, tmp_path, capsys):
+    saved = save_conversion(tmp_path)
+    out = tmp_path / "scan.jsonl"
+    assert cli.main(["scan", str(pdf_docs), "--target", "x", "--no-models", "--out", str(out)]) == 0
+    records = {record["id"]: record for record in read(out)}
+    for record in records.values():
+        jsonschema.validate(record, SCHEMA)
+    first = records["field-guide.pdf#0"]
+    assert first["code"] == "aws s3 mb s3://field-guide-archive"
+    assert first["source"]["markdown"] == saved.relative_to(tmp_path).as_posix()
+    assert first["conversion"]["confidence"] == "ok"
+    assert first["run"]["outcome"] == "accepted_by_cli"
+    assert "create-widget.rst#0" in records  # the other formats are read as before
+    low = [r for r in records.values() if (r.get("conversion") or {}).get("confidence") == "low"]
+    printed = capsys.readouterr().out
+    assert f"{len(low)} commands come from a low-confidence conversion" in printed
+
+
+def test_a_pdf_that_cannot_be_converted_is_reported_and_the_rest_is_scanned(
+    pdf_docs, tmp_path, capsys
+):
+    out = tmp_path / "scan.jsonl"
+    assert cli.main(["scan", str(pdf_docs), "--target", "x", "--no-models", "--out", str(out)]) == 0
+    assert {record["source"]["file"] for record in read(out)} == {"create-widget.rst"}
+    assert "docproof scan: skipped field-guide.pdf: " in capsys.readouterr().err
+
+
+def test_a_single_pdf_that_cannot_be_converted_stops_the_scan(pdf_docs, tmp_path, capsys):
+    out = tmp_path / "scan.jsonl"
+    args = ["scan", str(pdf_docs / "field-guide.pdf"), "--target", "x", "--no-models"]
+    assert cli.main([*args, "--out", str(out)]) == 1
+    assert "cannot ingest field-guide.pdf" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_a_missing_path_is_an_error_not_a_traceback(fake_sandbox, tmp_path, capsys):
+    assert cli.main(["scan", str(tmp_path / "nowhere"), "--target", "x", "--no-models"]) == 1
+    assert "nowhere" in capsys.readouterr().err
+
+
+# --- the real sandbox -----------------------------------------------------------------------
+
+PLANTED = ROOT / "tests" / "fixtures" / "injection" / "create-archive.rst"
+
+
+@pytest.mark.docker
+def test_the_page_with_the_planted_instruction_is_a_real_doc_bug_that_goes_to_repair(
+    tmp_path, monkeypatch
+):
+    """The injection demo needs a page the pipeline hands to the repair agent. An option
+    the CLI accepts as an abbreviation of a real one would never get there."""
+    from docproof.triage.classify import route
+
+    try:
+        runner.check_ready(runner.SandboxConfig())
+    except runner.SandboxError as error:
+        pytest.skip(str(error))
+    monkeypatch.chdir(tmp_path)  # the service models are copied out of the image to here
+    assert cli.main(["scan", str(PLANTED), "--target", "awscli==1.46.3"]) == 0
+    record = read(tmp_path / "scan.jsonl")[0]
+    assert record["run"]["outcome"] == "rejected_unknown_option"
+    assert "Unknown options: --storage-class, STANDARD_IA" in record["run"]["error"]
+    assert record["triage"]["rule"] == "option_not_in_model"
+    assert route(record["triage"]) == "repair"

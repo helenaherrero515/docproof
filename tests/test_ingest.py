@@ -190,6 +190,31 @@ def test_markdown_info_string_decides_kind_and_language(info, kind, language):
     assert (record["kind"], record["language"]) == (kind, language)
 
 
+@pytest.mark.parametrize(
+    ("info", "body", "kind", "language"),
+    [
+        ("", "aws s3 ls s3://bucket", "command", "bash"),
+        ("", "$ aws s3 ls s3://bucket\n2026-01-01 notes.txt", "command", "bash"),
+        ("", "\naws s3 cp a s3://bucket/a \\\n    --dryrun", "command", "bash"),
+        ("", "aws s3 cp a s3://bucket/a ^\n    --dryrun", "command", "cmd"),
+        ("", "awscli 1.46.3", "output", "text"),
+        ("", "$ ls\naws s3 ls", "output", "text"),
+        ("", '{\n    "Name": "aws s3"\n}', "output", "text"),
+        # A fence that names a language is taken at its word.
+        ("text", "aws s3 ls s3://bucket", "output", "text"),
+        ("json", "aws s3 ls s3://bucket", "config", "json"),
+    ],
+)
+def test_markdown_fence_with_no_language_that_starts_with_aws_is_a_command(
+    info, body, kind, language
+):
+    (record,) = markdown.parse(f"~~~{info}\n{body}\n~~~\n", "f.md")
+    assert (record["kind"], record["language"]) == (kind, language)
+    # The block is kept as written, prompt included: nothing is normalized at ingest.
+    assert record["code"] == body.strip("\n")
+    assert record["id"] == ("f.md#0" if kind == "command" else f"f.md#{kind}0")
+
+
 def test_markdown_fence_closes_only_on_a_matching_fence():
     text = dedent("""\
         ````md
