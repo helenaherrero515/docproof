@@ -1,4 +1,4 @@
-"""Command line entry point: scan | fix | eval | label."""
+"""Command line entry point: scan | fix | report | pr | eval | label."""
 
 import argparse
 import asyncio
@@ -21,12 +21,16 @@ from docproof.verify import shape
 
 COMMANDS = {
     "scan": "Extract every snippet from a docs source, run it and triage the failures.",
-    "fix": "Repair confirmed doc bugs, verify each fix and open a PR after approval.",
+    "fix": "Repair confirmed doc bugs and verify each fix by running it again.",
+    "report": "Write the JSON report and its Markdown summary for a scan or a fix run.",
+    "pr": "Commit verified fixes to a branch and, once a person approves, open a PR in a fork.",
     "eval": "Rebuild every README number from pinned manifests.",
     "label": "Hand-label sampled failures to build the triage answer key.",
 }
 PASSED = {"accepted_by_cli", "exit_zero_no_network"}
 PROSE_LINES = 40  # lines of the page before a snippet that the repair agent is shown
+V2_IMAGE = "docproof-sandbox-v2"  # docker/sandbox-v2.Dockerfile, for awscli==2.x targets
+V2_WORKERS = 4  # emulators in parallel; each is a container and a network of its own
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,6 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
             _add_scan_arguments(sub)
         elif name == "fix":
             _add_fix_arguments(sub)
+        elif name == "report":
+            _add_report_arguments(sub)
+        elif name == "pr":
+            _add_pr_arguments(sub)
+        elif name == "label":
+            _add_label_arguments(sub)
     return parser
 
 
@@ -59,7 +69,7 @@ def _add_scan_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--limit", type=int, help="run a random sample of this many commands")
     sub.add_argument("--seed", type=int, default=7, help="seed for --limit (default 7)")
     sub.add_argument("--workers", type=int, default=8, help="containers in parallel (default 8)")
-    sub.add_argument("--image", default=runner.SandboxConfig.image, help="sandbox image")
+    _add_sandbox_arguments(sub)
     sub.add_argument(
         "--timeout", type=float, default=runner.SandboxConfig.timeout_seconds, help="per run"
     )
@@ -68,6 +78,21 @@ def _add_scan_arguments(sub: argparse.ArgumentParser) -> None:
         "--model-triage",
         action="store_true",
         help="send the failures the rules leave undecided to SIE (needs SIE_API_KEY)",
+    )
+
+
+def _add_sandbox_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument(
+        "--image",
+        help=f"sandbox image (default: {runner.SandboxConfig.image}, "
+        f"or {V2_IMAGE} for an awscli==2.x target)",
+    )
+    sub.add_argument(
+        "--level",
+        choices=("V1", "V2"),
+        default="V1",
+        help="how far to check: V1 stops at the tool's own parser with networking off, "
+        "V2 also runs what passed against the Moto emulator (default V1)",
     )
 
 
@@ -89,8 +114,39 @@ def _add_fix_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--policy", type=Path, default=Path("policy.yaml"), help="the policy file")
     sub.add_argument("--model", default="claude-sonnet-5-5", help="the repair model")
     sub.add_argument("--max-attempts", type=int, default=3, help="proposals per snippet")
-    sub.add_argument("--image", default=runner.SandboxConfig.image, help="sandbox image")
+    _add_sandbox_arguments(sub)
     _add_models_arguments(sub)
+
+
+def _add_report_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("records", type=Path, help="records written by `docproof scan` or `fix`")
+    sub.add_argument("--out-dir", type=Path, default=Path("report"), help="where to write")
+    sub.add_argument(
+        "--audit",
+        type=Path,
+        default=Path("audit/actions.jsonl"),
+        help="the audit log to summarize, when it exists (default audit/actions.jsonl)",
+    )
+
+
+def _add_pr_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("records", type=Path, help="records written by `docproof fix`")
+    sub.add_argument("--clone", type=Path, required=True, help="working copy of the fork")
+    sub.add_argument("--fork", required=True, help="the fork on GitHub, as owner/name")
+    sub.add_argument("--branch", required=True, help="the new branch that takes the fixes")
+    sub.add_argument("--docs-root", default="", help="the scanned directory, inside the clone")
+    sub.add_argument("--remote", default="origin", help="the clone's remote for the fork")
+    sub.add_argument("--base", help="the fork's branch the PR targets (default: its default)")
+    sub.add_argument("--approver", help="who is answering; asked for when not given")
+    sub.add_argument("--policy", type=Path, default=Path("policy.yaml"), help="the policy file")
+    sub.add_argument("--out", type=Path, help="records, one per line (default: in place)")
+
+
+def _add_label_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("scan", type=Path, help="records written by `docproof scan`")
+    sub.add_argument("--out", type=Path, default=Path("labels.csv"), help="the label file")
+    sub.add_argument("--size", type=int, default=100, help="failures to sample (default 100)")
+    sub.add_argument("--seed", type=int, default=7, help="seed for the sample (default 7)")
 
 
 def _wanted_ids(path: Path) -> set[str]:
@@ -121,12 +177,38 @@ def load_env(path: Path = Path(".env")) -> None:
             os.environ.setdefault(name.strip(), value.strip().strip("'\""))
 
 
+def _image(args: argparse.Namespace, target: str) -> str:
+    """The sandbox image for a target: `--image` when given, else the one that carries
+    that major version of the AWS CLI."""
+    if args.image:
+        return args.image
+    return V2_IMAGE if target.startswith("awscli==2.") else runner.SandboxConfig.image
+
+
+def _read_records(path: Path) -> list[dict]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def _write_records(path: Path, records: list[dict]) -> None:
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        for record in records:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _has_pdf(path: Path) -> bool:
+    if path.is_file():
+        return path.suffix.lower() == ".pdf"
+    return any(found.suffix.lower() == ".pdf" for found in path.rglob("*.[pP][dD][fF]"))
+
+
 def _service_models(args: argparse.Namespace, target: str) -> aws.ServiceModels | None:
     """The service models for the target, or None (with a note) when there are none."""
     if args.no_models:
         return None
     try:
-        data_dir = args.models or aws.export_models(args.image, aws.default_cache(target))
+        image = _image(args, target)
+        data_dir = args.models or aws.export_models(image, aws.default_cache(target))
     except (aws.ExportError, OSError) as error:
         print(f"docproof: no service models, their checks are skipped ({error})", file=sys.stderr)
         return None
@@ -195,8 +277,65 @@ def _summary(selected: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _v2_summary(ran: list[dict]) -> str:
+    outcomes = Counter(record["v2"]["outcome"] for record in ran)
+    lines = [f"V2 outcomes of the {len(ran)} that passed V1:"]
+    lines += [f"  {name:<28}{count:>6}" for name, count in outcomes.most_common()]
+    unexplained = sum(
+        1 for r in ran if r["v2"]["outcome"] != "executed" and rules.classify_v2(r) is None
+    )
+    lines.append(
+        f"verified at V2: {outcomes['executed']}; the rest stay at V1, "
+        f"{unexplained} of them for a reason no rule names"
+    )
+    return "\n".join(lines)
+
+
+def _ingest(args: argparse.Namespace) -> list[dict] | None:
+    """The inventory of `args.path`, or None (with the reason printed) when it cannot be
+    read. A PDF goes through SIE, so a client is made only when there is one."""
+    sie = None
+    if _has_pdf(args.path):
+        from docproof.sie import SIE
+
+        load_env()
+        sie = SIE()
+    skipped: list[dict] = []
+    try:
+        records = ingest_path(args.path, sie, skipped=skipped)
+    except (ValueError, OSError) as error:
+        print(f"docproof scan: {error}", file=sys.stderr)
+        return None
+    for row in skipped:
+        print(f"docproof scan: skipped {row['file']}: {row['reason']}", file=sys.stderr)
+    return records
+
+
+def _run_v2(selected: list[dict], config: runner.SandboxConfig, workers: int) -> list[dict]:
+    """Run what passed V1 against the emulator, write the `v2` sections and triage what
+    the emulator could not run. Returns the records that ran."""
+    passed = [record for record in selected if record["run"]["outcome"] in PASSED]
+    done = 0
+
+    def progress(_index: int, _result: object) -> None:
+        nonlocal done
+        done += 1
+        if done % 50 == 0 or done == len(passed):
+            print(f"  ran {done}/{len(passed)} at V2", file=sys.stderr)
+
+    sandbox.run_v2(passed, config, max(1, min(workers, V2_WORKERS)), progress)
+    for record in passed:
+        triage = rules.classify_v2(record)
+        if triage:
+            # These records passed V1, so there is no V1 triage to overwrite.
+            record["triage"] = triage
+    return passed
+
+
 def scan(args: argparse.Namespace) -> int:
-    records = ingest_path(args.path)
+    records = _ingest(args)
+    if records is None:
+        return 1
     for record in records:
         record["target"] = args.target
     facts.attach_outputs(records)
@@ -205,10 +344,15 @@ def scan(args: argparse.Namespace) -> int:
     sampled = len(selected) < len(commands)
     files = len({record["source"]["file"] for record in records})
     print(f"ingested {len(records)} blocks from {files} files, {len(commands)} of them commands")
+    unsure = sum(1 for r in commands if (r.get("conversion") or {}).get("confidence") == "low")
+    if unsure:
+        print(f"{unsure} commands come from a low-confidence conversion and go to a person")
 
-    config = runner.SandboxConfig(image=args.image, timeout_seconds=args.timeout)
+    config = runner.SandboxConfig(image=_image(args, args.target), timeout_seconds=args.timeout)
     try:
         runner.check_ready(config)
+        if args.level == "V2":
+            sandbox.moto.check_ready()
     except runner.SandboxError as error:
         print(f"docproof scan: {error}", file=sys.stderr)
         return 1
@@ -238,10 +382,18 @@ def scan(args: argparse.Namespace) -> int:
         _triage_with_models(undecided)
     compared = _check_shapes(records, models) if models else 0
 
+    ran_v2: list[dict] | None = None
+    if args.level == "V2":
+        v2_started = time.monotonic()
+        try:
+            ran_v2 = _run_v2(selected, config, args.workers)
+        except runner.SandboxError as error:
+            # The V1 results stand; nothing is claimed at V2.
+            print(f"docproof scan: V2 did not run ({error})", file=sys.stderr)
+        v2_elapsed = time.monotonic() - v2_started
+
     written = selected if sampled else records
-    with args.out.open("w", encoding="utf-8", newline="\n") as handle:
-        for record in written:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    _write_records(args.out, written)
 
     per_command = elapsed / len(selected) if selected else 0.0
     print(
@@ -249,6 +401,9 @@ def scan(args: argparse.Namespace) -> int:
         f"in {elapsed:.0f}s ({per_command:.2f} s per command, {args.workers} workers)"
     )
     print(_summary(selected))
+    if ran_v2 is not None:
+        print(f"ran {len(ran_v2)} commands at V2 against the emulator in {v2_elapsed:.0f}s")
+        print(_v2_summary(ran_v2))
     if models:
         drifted = sum(1 for r in records if (r.get("shape") or {}).get("unknown_keys"))
         print(
@@ -264,43 +419,117 @@ def _passed_or_skipped(record: dict) -> bool:
     return outcome in PASSED or outcome.startswith("skipped_")
 
 
-def _prose(docs: Path | None, record: dict) -> str:
-    """The lines of the page just before the snippet, or "" when the page is not at hand."""
+def _prose(docs: Path | None, record: dict) -> tuple[str, int]:
+    """The lines of the page just before the snippet and the 1-based line they start at,
+    or ("", 1) when the page is not at hand. For a converted document the page is its
+    saved Markdown, which is what `source.line` counts in."""
     source = record.get("source") or {}
-    if docs is None or not source.get("file"):
-        return ""
-    page = docs / source["file"] if docs.is_dir() else docs
+    if source.get("markdown"):
+        page = Path(source["markdown"])
+    elif docs is None or not source.get("file"):
+        return "", 1
+    else:
+        page = docs / source["file"] if docs.is_dir() else docs
     try:
         lines = page.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return ""
+        return "", 1
     end = max(int(source.get("line") or 1) - 1, 0)
-    return "\n".join(lines[max(end - PROSE_LINES, 0) : end]).strip()
+    start = max(end - PROSE_LINES, 0)
+    return "\n".join(lines[start:end]), start + 1
 
 
 def _sandbox_runner(config: runner.SandboxConfig):
-    """(code, level) -> a `run` section, for the repair agent's tools."""
+    """(code, level) -> a run section, for the repair agent's tools and the rerun.
+
+    A V2 run gets an emulator of its own with no state, so it shows only what the
+    command does alone."""
 
     def run(code: str, level: str) -> dict:
         record = {"kind": "command", "language": "bash", "code": code}
         if level == "V0":
             return {"level": "V0", "outcome": levels.v0(record)}
+        if level == "V2":
+            record["source"] = {"file": "fix", "line": 1}
+            sandbox.run_v2([record], config, workers=1)
+            return record["v2"]
         sandbox.run_v1([record], config, workers=1)
         return record["run"]
 
     return run
 
 
+def _guarded(run, policy, audit, snippet_id: str):
+    """The runner the rerun uses: every run first passes the policy as the `run_snippet`
+    call it is, and one the policy does not allow is logged and not made. The code is the
+    model's, so it gets the same check here as when the model asked to run it."""
+
+    def guarded(code: str, level: str) -> dict:
+        tool_input = {"snippet_id": snippet_id, "code": code, "level": level}
+        verdict = policy.check("run_snippet", tool_input)
+        if verdict.decision == "allow":
+            return run(code, level)
+        # Raises AuditError when the line cannot be written; the rerun reads any error
+        # from its runner as "nothing shown at this level".
+        audit.write(
+            tool="run_snippet",
+            tool_input=tool_input,
+            decision="deny",
+            reason=f"the rerun of the fix was not allowed: {verdict.reason}",
+            rule=str(verdict.rule),
+            result="blocked",
+        )
+        return {"level": level, "outcome": "blocked_by_policy", "error": str(verdict.reason)}
+
+    return guarded
+
+
+def _hand_over(record: dict, reason: str) -> None:
+    """Send a snippet to a person without starting a repair session."""
+    record["repair"] = {"status": "needs_human", "reason": reason, "attempts": 0, "cost": {}}
+
+
+def _log_withheld(audit, record: dict, screened) -> None:
+    """One audit line per piece the injection screen kept from the agent. Raises
+    `AuditError` when the log cannot be written; the caller then does not repair."""
+    for item in screened.withheld:
+        audit.write(
+            tool="injection_screen",
+            tool_input={"snippet_id": record["id"], "where": item.where, "text": item.text},
+            decision="deny",
+            reason=item.reason,
+            rule=f"screen.{item.rule}",
+            result=f"withheld from the repair agent ({item.where}, line {item.line})",
+        )
+
+
+def _log_unsure(audit, record: dict, intent_p: float) -> None:
+    """The audit line for a fix whose intent check came back under the threshold."""
+    from docproof.verify.intent import INTENT_AT
+
+    audit.write(
+        tool="verify_intent",
+        tool_input={"snippet_id": record["id"], "code": record["fix"]["code"]},
+        decision="ask",
+        reason=f"not sure the fix still does what the page says (intent_p {intent_p:.2f}, "
+        f"under {INTENT_AT:.2f}): a person decides before any PR",
+        rule="verify.intent",
+        result="sent to a person",
+    )
+
+
 def fix(args: argparse.Namespace) -> int:
     from dataclasses import replace
 
-    from docproof.agent.audit import AuditLog
+    from docproof.agent.audit import AuditError, AuditLog
     from docproof.agent.policy import Policy, PolicyError
     from docproof.agent.repair import repair
+    from docproof.extract.screen import screen_record
+    from docproof.verify import intent
+    from docproof.verify.rerun import rerun
 
     load_env()
-    lines = args.scan.read_text(encoding="utf-8").splitlines()
-    records = [json.loads(line) for line in lines if line.strip()]
+    records = _read_records(args.scan)
     wanted = set(args.id)
     missing = wanted - {record["id"] for record in records}
     if missing:
@@ -325,15 +554,57 @@ def fix(args: argparse.Namespace) -> int:
     except PolicyError as error:
         print(f"docproof fix: {error}", file=sys.stderr)
         return 1  # no policy, no agent: every guard fails closed
-    config = replace(policy.sandbox_config(), image=args.image)
+    configs = {
+        target: replace(policy.sandbox_config(), image=_image(args, target))
+        for target in sorted({record["target"] for record in chosen})
+    }
     try:
-        runner.check_ready(config)
+        for config in configs.values():
+            runner.check_ready(config)
+        if args.level == "V2":
+            sandbox.moto.check_ready()
     except runner.SandboxError as error:
         print(f"docproof fix: {error}", file=sys.stderr)
         return 1
+    verify_levels = ("V0", "V1", "V2") if args.level == "V2" else ("V0", "V1")
+    sie = None
+    if os.environ.get("SIE_API_KEY", "").strip():
+        from docproof.sie import SIE
+
+        sie = SIE()
+    else:
+        print(
+            "docproof fix: SIE_API_KEY is not set, so the injection screen uses its rules "
+            "only and no fix gets an intent check",
+            file=sys.stderr,
+        )
     audit = AuditLog(policy.audit_log)
     statuses: Counter = Counter()
     for record in chosen:
+        conversion = record.get("conversion") or {}
+        if conversion.get("confidence") == "low":
+            flags = ", ".join(conversion.get("flags") or []) or "no reason recorded"
+            _hand_over(record, f"the conversion of this block is low confidence ({flags})")
+            statuses["needs_human"] += 1
+            print(f"  {record['id']}: needs_human (low-confidence conversion)")
+            continue
+        prose, first_line = _prose(args.docs, record)
+        screened = screen_record(record, prose, guard=sie, first_line=first_line)
+        try:
+            _log_withheld(audit, record, screened)
+        except AuditError as error:
+            _hand_over(record, f"not repaired: the audit log could not be written ({error})")
+            statuses["needs_human"] += 1
+            print(f"  {record['id']}: needs_human (audit log)")
+            continue
+        if screened.code_flagged:
+            rules_hit = ", ".join(sorted({w.rule for w in screened.withheld if w.where != "prose"}))
+            _hand_over(record, f"the injection screen flagged the snippet itself ({rules_hit})")
+            statuses["needs_human"] += 1
+            print(f"  {record['id']}: needs_human (injection screen: {rules_hit})")
+            continue
+        config = configs[record["target"]]
+        run = _sandbox_runner(config)
         models = _service_models(args, record["target"])
         argv = shell.parse(record["code"]).argv or ()
         service = aws.inspect_command(models, argv)["service"] if models else None
@@ -345,12 +616,12 @@ def fix(args: argparse.Namespace) -> int:
         result = asyncio.run(
             repair(
                 record,
-                prose=_prose(args.docs, record),
+                prose=screened.prose,
                 evidence=evidence,
                 policy=policy,
                 audit=audit,
                 search=search,
-                runner=_sandbox_runner(config),
+                runner=run,
                 model=args.model,
                 max_attempts=args.max_attempts,
             )
@@ -362,28 +633,135 @@ def fix(args: argparse.Namespace) -> int:
             "attempts": result.attempts,
             "cost": result.cost,
         }
+        note = result.reason
+        status = result.status
         if result.fix:
             record["fix"] = result.fix
-        statuses[result.status] += 1
-        note = f"verified at {result.fix['level']}" if result.fix else result.reason
-        print(f"  {record['id']}: {result.status} ({note})")
-    with args.out.open("w", encoding="utf-8", newline="\n") as handle:
-        for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            # The session's own rerun is not taken on trust: the level comes from this one.
+            checked = _guarded(run, policy, audit, record["id"])
+            verified = rerun(record, checked, levels=verify_levels)
+            if verified["level"] in (None, "V0"):
+                # Parsing alone proves nothing about a command: no run accepted the fix.
+                last = verified["runs"][-1]
+                status = "unverified"
+                note = f"the fix did not pass its rerun ({last['level']}: {last['outcome']})"
+            else:
+                note = f"verified at {verified['level']}"
+                if sie is not None:
+                    intent_p, why = intent.check_intent(record, screened.prose, sie)
+                    if intent_p is None:
+                        note += f", intent not checked ({why})"
+                    elif intent.needs_person(record):
+                        status = "unsure"
+                        note += f", intent_p {intent_p:.2f}: a person decides"
+                        try:
+                            _log_unsure(audit, record, intent_p)
+                        except AuditError as error:
+                            note += f" (audit log not written: {error})"
+                    else:
+                        note += f", intent_p {intent_p:.2f}"
+        statuses[status] += 1
+        print(f"  {record['id']}: {status} ({note})")
+    _write_records(args.out, records)
     print(
-        f"fixed {statuses['fixed']}, needs a person {statuses['needs_human']}, "
+        f"fixed {statuses['fixed']}, fixed but a person decides {statuses['unsure']}, "
+        f"not verified {statuses['unverified']}, needs a person {statuses['needs_human']}, "
         f"failed {statuses['failed']}; audit log: {policy.audit_log}"
     )
     print(f"wrote {len(records)} records to {args.out}; nothing was pushed and no PR was opened")
     return 0
 
 
+def report(args: argparse.Namespace) -> int:
+    from docproof.report.json_report import write_report
+
+    try:
+        records = _read_records(args.records)
+    except (OSError, ValueError) as error:
+        print(f"docproof report: cannot read {args.records} ({error})", file=sys.stderr)
+        return 1
+    audit_log = args.audit if args.audit.is_file() else None
+    json_path, md_path = write_report(records, args.out_dir, audit_log=audit_log)
+    totals = json.loads(json_path.read_text(encoding="utf-8"))["totals"]
+    for name, count in totals["by_status"].items():
+        print(f"  {name:<28}{count:>6}")
+    if audit_log is None:
+        print(f"no audit log at {args.audit}, so the report has no audit section")
+    print(f"wrote {json_path} and {md_path}")
+    return 0
+
+
+def pull_request(args: argparse.Namespace) -> int:
+    from docproof.agent.audit import AuditLog
+    from docproof.agent.policy import Policy, PolicyError
+    from docproof.report import pr
+
+    try:
+        records = _read_records(args.records)
+        policy = Policy.load(args.policy)
+    except (OSError, ValueError, PolicyError) as error:
+        print(f"docproof pr: {error}", file=sys.stderr)
+        return 1  # no policy, no push: every guard fails closed
+    try:
+        prepared = pr.prepare_branch(
+            args.clone, records, branch=args.branch, docs_root=args.docs_root
+        )
+    except pr.PrError as error:
+        print(f"docproof pr: {error}", file=sys.stderr)
+        return 1
+    print(
+        f"committed {len(prepared.applied)} fixes in {len(prepared.files)} files to branch "
+        f"{prepared.branch} of {args.clone}; nothing has been pushed"
+    )
+    for snippet_id, reason in prepared.skipped.items():
+        print(f"  left out {snippet_id}: {reason}")
+    outcome = pr.open_pull_request(
+        prepared,
+        records,
+        fork=pr.Fork(args.fork, remote=args.remote, base=args.base),
+        policy=policy,
+        audit=AuditLog(policy.audit_log),
+        approver=args.approver,
+    )
+    _write_records(args.out or args.records, records)
+    detail = outcome.url or outcome.reason
+    print(f"pull request: {outcome.status}" + (f" ({detail})" if detail else ""))
+    print(f"audit log: {policy.audit_log}")
+    return 0 if outcome.status in ("opened", "declined") else 1
+
+
+def label(args: argparse.Namespace) -> int:
+    from docproof.eval import label as labeling
+
+    try:
+        records = _read_records(args.scan)
+    except (OSError, ValueError) as error:
+        print(f"docproof label: cannot read {args.scan} ({error})", file=sys.stderr)
+        return 1
+    failures = len(labeling.candidates(records))
+    if not failures:
+        print(f"docproof label: no failure to label in {args.scan}")
+        return 0
+    print(
+        f"{failures} failures in {args.scan}; "
+        f"sampling {min(args.size, failures)} (seed {args.seed})"
+    )
+    try:
+        labeled, left = labeling.label(records, args.out, size=args.size, seed=args.seed)
+    except KeyboardInterrupt:
+        print(f"\nstopped; what was labeled is in {args.out}")
+        return 130
+    print(f"{labeled} labels in {args.out}, {left} of the sample still to do")
+    return 0
+
+
+RUN = {"scan": scan, "fix": fix, "report": report, "pr": pull_request, "label": label}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "scan":
-        return scan(args)
-    if args.command == "fix":
-        return fix(args)
+    if args.command in RUN:
+        return RUN[args.command](args)
     print(
         f"docproof {args.command}: not implemented yet, see docs/IMPLEMENTATION_PLAN.md",
         file=sys.stderr,
