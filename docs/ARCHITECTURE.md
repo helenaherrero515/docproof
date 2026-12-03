@@ -37,7 +37,7 @@ Triage is the gate: with perfect triage, the pilot's 800 commands would send 10 
 | 2 Extract facts | `docproof.extract` | SIE GLiNER2, bashlex, regex | Fills the snippet record: kind, prerequisites, placeholders, expected output, target version |
 | 3 Run | `docproof.sandbox` | Docker | Executes each snippet at V0, V1 and V2; captures exit code, output, warnings and duration |
 | 4 Triage | `docproof.triage` | Rules, SIE Classify and Decide | Sorts each failure into one of six classes with a score; only doc bugs go on |
-| 5 Retrieve | `docproof.retrieve` | SIE BGE-M3, SPLADE-v3, Qwen3 reranker | Returns the top 3 chunks of help text, service model or changelog for a failure |
+| 5 Retrieve | `docproof.retrieve` | AWS service models; SIE BGE-M3, SPLADE++, Qwen3 reranker | Returns the top 3 chunks of help text, service model or changelog for a failure |
 | 6 Repair | `docproof.agent` | Claude Sonnet 5.5 through the Agent SDK | Proposes a minimal diff, at most 3 attempts, using four allowlisted tools |
 | 7 Verify | `docproof.verify` | Sandbox, SIE Decide | Reruns the fix, compares output shape, checks the fix still matches the prose |
 | 8 Report | `docproof.report` | Code | JSON, Markdown and HTML reports; branch and PR in a fork after approval |

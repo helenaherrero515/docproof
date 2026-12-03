@@ -87,7 +87,7 @@ def test_label_texts_fit_what_the_model_accepts():
 def test_thresholds_are_the_ones_in_the_orchestration_doc():
     doc = (ROOT / "docs" / "ORCHESTRATION.md").read_text(encoding="utf-8")
     assert (REPAIR_AT, HUMAN_AT, SECOND_OPINION_BELOW) == (0.8, 0.4, 0.6)
-    assert "Top score under 0.6 gets a Decide second opinion" in doc
+    assert "Top score under 0.6, or a top class of `doc_bug`, gets a Decide second opinion" in doc
     assert "0.8 or more: repair. 0.4 to 0.8: human queue. Under 0.4: not a doc bug" in doc
     assert DECIDE_QUESTION in doc
 

@@ -15,9 +15,9 @@ stateDiagram-v2
     ingested --> ran: sandbox V0, V1, V2
     ran --> passed: accepted at the target level
     ran --> triaged: any failure
-    triaged --> reported: not a doc bug (decide_p under 0.4)
+    triaged --> reported: not a doc bug (a rule says so, or decide_p under 0.4)
     triaged --> human_queue: unsure (0.4 to 0.8)
-    triaged --> repairing: doc bug (0.8 or more)
+    triaged --> repairing: doc bug (a rule says so, or decide_p 0.8 or more)
     repairing --> verifying: propose_fix
     verifying --> repairing: fails, attempts under 3
     verifying --> human_queue: 3 failed attempts, or intent_p under 0.7
@@ -39,20 +39,38 @@ Every state ends in the report. Nothing is dropped silently: a snippet that coul
 | --- | --- | --- | --- | --- |
 | PDF to text | Document to markdown | Docling (LightOnOCR for scans) | PDF pages to Markdown with code fences | A block that fails the V0 parse is flagged low confidence |
 | Snippet facts | Structured output | GLiNER2, schema mode | Prose around a snippet to prerequisites, env vars, files, placeholders, expected output, target version | Fields scoring under 0.5 are dropped; regex rules back it up |
-| Failure triage | Classify | GLiClass large v3 | Error text plus snippet to one of six classes with a score | Top score under 0.6 gets a Decide second opinion |
-| Doc bug or not | Decide | laya or gliner2.5-decide | "Would this fail for a reader who swapped in real values?" to yes or no with a probability | 0.8 or more: repair. 0.4 to 0.8: human queue. Under 0.4: not a doc bug |
-| Evidence | Search | BGE-M3 dense plus SPLADE-v3 sparse, Qwen3 reranker | Error signature plus snippet to the top 3 chunks of help text, service model or changelog | Low rerank score: widen the query once, then "not sure" |
+| Failure triage | Classify | GLiClass instruct large v1.0 | Error text plus snippet to one of six classes with a score | Top score under 0.6, or a top class of `doc_bug`, gets a Decide second opinion |
+| Doc bug or not | Decide | GLiNER2.5-Decide | "Would this fail for a reader who swapped in real values?" to yes or no with a probability | 0.8 or more: repair. 0.4 to 0.8: human queue. Under 0.4: not a doc bug |
+| Evidence | Search | BGE-M3 dense plus SPLADE++ sparse, Qwen3 reranker | Error signature plus snippet to the top 3 chunks of help text, service model or changelog | Low rerank score: widen the query once, then "not sure" |
 | Fix still matches the prose | Decide | Same as above | Prose plus old and new snippet to yes or no with a probability | Under 0.7: human review before any PR |
-| Injection screen | Guard | Qwen3Guard or Granite Guardian | Prose and code comments to a safety verdict | Unsafe text is kept out of the agent's context and listed in the report |
+| Injection screen | Guard | Qwen3Guard-Gen-4B | Prose and code comments to a safety verdict | Unsafe text is kept out of the agent's context and listed in the report |
 | Output shape | Search (encode) | BGE-M3 | Documented versus actual output to a similarity | Used only when the JSON shape comparison can't apply |
 
 Thresholds are starting points, tuned on the 200 hand-labeled failures on Sunday, December 6.
+
+The model ids and how each is called are in the next section. Three first choices from the plan are not on SIE Serverless and were replaced: GLiClass large v3, SPLADE-v3 and laya. Until the retrieval index is built, evidence comes straight from the service models: the description of the command's own operation, then the operations of the same service that accept the options it rejected.
+
+### SIE calls
+
+Everything goes through `docproof/sie.py`, the only module that imports the SDK. None of these calls has run against the live service yet (no key); `tests/test_sie_live.py` checks each one when `SIE_API_KEY` is set.
+
+| Method | Model id | SDK call | Notes |
+| --- | --- | --- | --- |
+| `classify(text, labels)` | `knowledgator/gliclass-instruct-large-v1.0` | `extract(model, {"text": ...}, labels=[...])`, read `classifications` | The six classes are sent as one-line descriptions, not as class names (`triage/classify.py`). Over-long input is refused, not cut |
+| `decide(question, text)` | `fastino/GLiNER2.5-Decide` | `system_one(model, state, {"q": {"type": "noul", "instructions": question}})`, read `answers.q.noul` | 512-token window, question included. Triage sends the last 600 characters of the error and the first 400 of the command |
+| `encode`, `encode_sparse` | `BAAI/bge-m3`, `prithivida/Splade_PP_en_v2` | `encode` | Batches of 64 |
+| `rerank` | `Qwen/Qwen3-Reranker-4B` | `score` | |
+| `extract` | `fastino/gliner2-large-v1` | `extract` | 512-token window |
+| `to_markdown` | `docling` | `extract` | |
+| `guard` | `Qwen/Qwen3Guard-Gen-4B` | `chat_completions` | A generation model; the verdict is parsed from "Safety: ..." |
+
+The SDK retries a 429 itself and honors `Retry-After`; the client adds a cap on total wait, a cache keyed by model and input hash, and error text with the key removed. The SDK reads `SIE_API_KEY` from the environment; `docproof` loads `.env` for `fix` and `scan --model-triage`.
 
 ### Cheapest tool first
 
 Each decision tries the cheapest mechanism that can settle it and escalates only when that mechanism is unsure:
 
-1. **Rules.** Deterministic checks on the error text and the service model. An unknown option is matched against the operation's real parameter list before any model runs. "Blob values must be a path to a file" is a missing fixture.
+1. **Rules.** Deterministic checks on the error text and the service model. An unknown option is matched against the operation's real parameter list before any model runs. "Blob values must be a path to a file" is a missing fixture. A rule fires only when the error leaves one reading, so what a rule decides is final: its doc bugs go to repair without a model's opinion.
 2. **SIE Classify.** One of six classes with a score.
 3. **SIE Decide.** A second opinion with a probability when the Classify score is under 0.6.
 4. **Claude.** Only for snippets that reach `repairing`.
@@ -62,45 +80,45 @@ SIE's reranker picks between close candidates such as `--name` and `--share-name
 
 ### The repair agent
 
-The repair agent is a Claude Agent SDK session per doc bug. It sees a bug card (snippet, page prose, failure class, error, top 3 evidence chunks) and four tools from an in-process MCP server:
+The repair agent is one Claude Agent SDK session per doc bug (`docproof/agent/repair.py`). It sees a bug card (snippet, page prose, failure, top 3 evidence chunks) and four tools from an in-process MCP server (`docproof/agent/tools.py`):
+
+| Tool | What it does |
+| --- | --- |
+| `run_snippet` | Runs a variant at V0 or V1 in the sandbox and returns the outcome and error. Records nothing |
+| `search_evidence` | Returns up to 3 chunks, each with an id (`E4`, `E5`, ...) that a proposal can cite |
+| `propose_fix` | Checks the proposal, reruns it at V1 and records it as the fix only if that run passed |
+| `request_human` | Hands the case to a person and ends the session |
+
+The sandbox decides whether a fix works, never the model. `propose_fix` rejects a proposal that cites no evidence chunk it was shown, that does not change the snippet, that changes the command or service, or that keeps less than 60% of the snippet's tokens (the minimal-diff rule, `MIN_SIMILARITY`). Three rejected proposals, or `request_human`, end in `needs_human`. `repair()` returns `fixed`, `needs_human` or `failed` from the state the tool handlers wrote, not from what the model said, and it never raises.
+
+The session options that make "four tools and nothing else" true were checked by hand against the CLI bundled with `claude-agent-sdk` 0.2.189, driven by a scripted local API:
 
 ```python
-from claude_agent_sdk import (ClaudeAgentOptions, ClaudeSDKClient, HookMatcher,
-                              create_sdk_mcp_server, tool)
-
-@tool("run_snippet", "Run a snippet in the sandbox at level V0, V1 or V2",
-      {"snippet_id": str, "code": str, "level": str})
-async def run_snippet(args):
-    result = sandbox.run(args["snippet_id"], args["code"], level=args["level"])
-    return {"content": [{"type": "text", "text": result.to_json()}]}
-
-# search_evidence, propose_fix and request_human are defined the same way
-server = create_sdk_mcp_server(name="docproof", version="0.1.0",
-                               tools=[run_snippet, search_evidence, propose_fix, request_human])
-
-async def policy_guard(input_data, tool_use_id, context):
-    verdict = policy.check(input_data["tool_name"], input_data["tool_input"])
-    audit.write(tool_use_id, input_data, verdict)
-    if verdict.decision == "allow":
-        return {}
-    return {"hookSpecificOutput": {
-        "hookEventName": input_data["hook_event_name"],
-        "permissionDecision": verdict.decision,      # "deny" or "ask"
-        "permissionDecisionReason": verdict.reason}}
-
-options = ClaudeAgentOptions(
+ClaudeAgentOptions(
     model="claude-sonnet-5-5",
-    mcp_servers={"docproof": server},
+    system_prompt=SYSTEM_PROMPT,           # a plain string: no preset, no CLAUDE.md
+    mcp_servers={"docproof": server},      # create_sdk_mcp_server, in process
+    tools=[],                              # removes every built-in tool
+    disallowed_tools=[...],                # the built-in names again, as a second lock
     allowed_tools=["mcp__docproof__run_snippet", "mcp__docproof__search_evidence",
                    "mcp__docproof__propose_fix", "mcp__docproof__request_human"],
-    disallowed_tools=["Bash", "Write", "Edit", "WebFetch"],
-    hooks={"PreToolUse": [HookMatcher(hooks=[policy_guard], on_failure="block")]},
+    permission_mode="dontAsk",
+    strict_mcp_config=True,                # no MCP server from any config file
+    setting_sources=[], skills=[], plugins=[],
+    cwd=empty_dir, env={"CLAUDE_CONFIG_DIR": empty_dir, "ENABLE_TOOL_SEARCH": "false"},
+    hooks={"PreToolUse": [HookMatcher(hooks=[session.pre_tool_use], on_failure="block")]},
 )
 ```
 
-The loop: propose a fix, run it, check the prose still matches, then stop. Three failed attempts end in `request_human`.
+Three things the first sketch of this section got wrong:
 
-This sketch is the intended shape, not tested code. Confirm the SDK surface on day 1. If the Agent SDK does not cooperate, swap in a plain Messages API tool loop and call the same `policy.check` in the dispatcher; the safety story does not change.
+- **`disallowed_tools` alone leaves built-in tools in the session.** `tools=[]` is what removes them.
+- **`--bare` must not be used.** It looks like the isolation switch, but with it hooks never fire, so the guard would be skipped.
+- **The hook is not the only guard.** It calls `policy.check` and writes the audit line before the SDK runs a tool, and every handler calls `policy.check` again, so a handler reached by another path is still guarded.
+
+The session authenticates with `ANTHROPIC_API_KEY` only. No live repair has run yet (no key): the loop is tested with a scripted session, and demo cases 1 and 2 are still to be run for real.
+
+If the Agent SDK stops cooperating, the fallback is a plain Messages API tool loop that calls the same `policy.check` in its dispatcher; the safety story does not change.
 
 ### Where a person steps in
 
@@ -125,7 +143,7 @@ Approval is a terminal prompt in v0.1.
 | Command | Drives | Stops before |
 | --- | --- | --- |
 | `docproof scan` | Steps 1 to 4: ingest, extract, run, triage | Any repair |
-| `docproof fix` | Steps 5 to 8 for confirmed doc bugs | Any push without approval |
+| `docproof fix` | Steps 5 to 7 today: evidence, repair and the V1 rerun for records that triage sends to repair. Writes the `fix` and `repair` sections | Any push or PR: neither exists yet |
 | `docproof eval` | Backtest and ablation arms over pinned manifests | n/a |
 | `docproof label` | Hand labeling of sampled failures | n/a |
 
