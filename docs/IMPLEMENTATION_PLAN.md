@@ -6,13 +6,15 @@ What to build is in [PRD.md](PRD.md); how it fits together is in [ARCHITECTURE.m
 
 ## Current state
 
-**Day 1 is built, except the SIE smoke tests.** `docproof scan` works end to end: RST and Markdown ingest, shell parsing, V1 runs in the Docker sandbox, and rule-based triage.
+**Day 2 is built, and nothing in it has called a live model yet.** `docproof scan` now reads the AWS service models, and `docproof fix` runs the repair loop. There is no `SIE_API_KEY` or `ANTHROPIC_API_KEY` yet, so the SIE client and the repair agent are tested against fakes only.
 
-- **Exit check, first half: passed.** On the pilot's 800-command sample, `docproof scan` reproduces 791 of the 800 pilot outcomes. The other 9 differ for reasons checked against the source files and recorded in [RESEARCH.md](RESEARCH.md#corrections-from-the-port-dec-3). The run took 400 s at 8 workers.
-- **Exit check, second half: open.** No SIE call has been made, because there is no SIE key yet.
-- **Still stubs:** `fix`, `eval` and `label`; notebook and PDF ingest; fixtures; Moto; everything from triage's model layer onward.
+- **Day 1 exit check, first half: passed.** On the pilot's 800-command sample, `docproof scan` reproduces 791 of the 800 pilot outcomes. The other 9 differ for reasons checked against the source files and recorded in [RESEARCH.md](RESEARCH.md#corrections-from-the-port-dec-3).
+- **Day 1 exit check, second half: open.** No SIE call has been made. `pytest tests/test_sie_live.py -m sie -rs` runs every call once a key is set.
+- **Day 2 exit check: open.** "Demo cases 1 and 2 fixed end to end at V1, with audit lines" needs an Anthropic key. What is in place: both cases are triaged `doc_bug` by a rule and routed to repair, the evidence for each comes from the service model, and the repair loop passes its tests with a scripted session. The session options were also checked by hand against the real CLI bundled with the Agent SDK, driven by a scripted local API.
+- **What the service models changed.** With them, the rules settle 68 of the sample's 73 failures instead of 65: 64 that are not doc bugs and 4 that are (redshift, omics, lakeformation, codecommit merge). 5 stay undecided for model triage or a person. The documented output of 4,552 commands in the corpus was compared with the model's output shape; 100 have keys the model lacks, not yet reviewed by hand.
+- **Not built:** the retrieval index and reranker (evidence comes straight from the service models), the intent check, approval and PRs, notebook and PDF ingest, fixtures, Moto, `eval` and `label`.
 
-To reproduce the exit check:
+To reproduce the scan:
 
 ```bash
 git clone --filter=blob:none --no-checkout https://github.com/aws/aws-cli corpora/aws-cli
@@ -21,6 +23,15 @@ git -C corpora/aws-cli checkout f3362d8
 docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .
 docproof scan corpora/aws-cli/awscli/examples --target awscli==1.46.3 \
     --sample-from pilot/v1_sample.jsonl --out scan.jsonl
+```
+
+The first scan copies the service models out of the image into `.docproof/models/`. With keys in `.env`:
+
+```bash
+pip install -e ".[dev,agent,sie]"          # Python 3.12
+pytest tests/test_sie_live.py -m sie -rs   # every SIE call, once
+docproof scan ... --model-triage           # SIE triage for what the rules leave undecided
+docproof fix scan.jsonl --docs corpora/aws-cli/awscli/examples --out fixes.jsonl
 ```
 
 Update this section whenever a day's exit check passes.
@@ -49,22 +60,27 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [x] `ingest/rst.py` and `ingest/markdown.py`: every code block in the inventory with file, line and language (FR-1). Matches the pilot's 7,049 commands in all 5,850 files
 - [x] `extract/shell.py`: bashlex parsing, replacing the pilot's regex
 - [x] `sandbox/runner.py` and `sandbox/levels.py`: V0 and V1, ported from `pilot/run_examples.py` (FR-4)
-- [x] `triage/rules.py`: four rules; they settle 65 of the sample's 73 failures and leave 8 undecided
+- [x] `triage/rules.py`: four rules; they settle 65 of the sample's 73 failures and leave 8 undecided (day 2 adds a fifth: 68 settled, 5 undecided)
 - [x] `docproof scan` end to end on the pinned 800-command sample
 - [ ] Smoke-test every SIE call; record which models are on Serverless in [DECISIONS.md](DECISIONS.md). Needs an SIE key and a Python 3.12 environment (`sie-sdk` requires 3.12)
-- [x] Confirm the Agent SDK surface: `create_sdk_mcp_server`, `tool` and `HookMatcher(on_failure=...)` exist in 0.2.189. Behavior under a raising hook still needs an API key
+- [x] Confirm the Agent SDK surface: `create_sdk_mcp_server`, `tool` and `HookMatcher(on_failure=...)` exist in 0.2.189. The session options were checked on day 2 against the bundled CLI with a scripted API
 - [ ] Notebook ingest (cut line: waits)
 
 ### Day 2, Fri Dec 4: triage, retrieval, repair, safety
 
-- [ ] `sie.py`: retries, 429 backoff with `Retry-After`, caching
-- [ ] `triage/classify.py`: Classify, then Decide for scores under 0.6 (FR-5)
-- [ ] `retrieve/sources/aws.py`: chunks from service models, help text, migration guide, changelog
+- [x] `sie.py`: bounded retries on top of the SDK's 429 handling, caching, every model id in one place. Not yet run against the live service
+- [x] `triage/classify.py`: Classify, then Decide for scores under 0.6 or a `doc_bug` (FR-5); `route` applies the thresholds
+- [x] `triage/rules.py`: `option_not_in_model`, an unknown option checked against the operation's parameter list
+- [x] `retrieve/sources/aws.py`: service models read from the sandbox image; one chunk per operation
+- [ ] `retrieve/sources/aws.py`: help text, migration guide, changelog
 - [ ] `retrieve/index.py` and `retrieve/rerank.py` (FR-6)
-- [ ] `verify/shape.py`: documented output keys against the service model
-- [ ] `agent/policy.py`, `agent/audit.py`: `policy.check`, append-only log (SR-1, SR-3, SR-6)
-- [ ] `agent/tools.py`, `agent/repair.py`: four tools, the guard hook, at most 3 attempts (FR-7)
-- [ ] Demo cases 1 (omics) and 2 (lakeformation) fixed end to end at V1
+- [x] `extract/facts.py`: each command paired with its documented output
+- [x] `verify/shape.py`: documented output keys against the service model
+- [x] `agent/policy.py`, `agent/audit.py`: `policy.check`, append-only log (SR-1, SR-3, SR-6)
+- [x] `agent/tools.py`, `agent/repair.py`: four tools, the guard hook, at most 3 attempts (FR-7)
+- [x] `docproof fix`: evidence, repair session and V1 rerun for records triaged to repair
+- [ ] Demo cases 1 (omics) and 2 (lakeformation) fixed end to end at V1. Needs `ANTHROPIC_API_KEY`
+- [ ] Let a fix keep an `--endpoint-url` or `--profile` the snippet already had (52 corpus commands end in `needs_human` today)
 
 ### Day 3, Sat Dec 5: verify, approval, PDF, V2
 

@@ -34,7 +34,16 @@
       "properties": {
         "placeholders": {"type": "array", "items": {"type": "string"}},
         "files": {"type": "array", "items": {"type": "string"}},
+        "output_id": {"description": "Id of the output block that documents this command's result", "type": "string"},
         "output_keys": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "shape": {
+      "description": "The documented output compared with the operation's output shape in the service model",
+      "type": "object",
+      "required": ["unknown_keys"],
+      "properties": {
+        "unknown_keys": {"description": "Dotted paths of documented keys the model does not have", "type": "array", "items": {"type": "string"}}
       }
     },
     "run": {
@@ -68,12 +77,25 @@
       }
     },
     "evidence": {"type": "array", "items": {"type": "string"}},
+    "repair": {
+      "description": "How the repair session for this snippet ended",
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["fixed", "needs_human", "failed"]},
+        "reason": {"type": "string"},
+        "attempts": {"type": "integer", "minimum": 0},
+        "cost": {"type": "object"}
+      }
+    },
     "fix": {
       "type": "object",
       "required": ["code", "level"],
       "properties": {
         "code": {"type": "string"},
         "level": {"$ref": "#/$defs/level"},
+        "evidence": {"description": "The evidence chunk the accepted proposal cited", "type": "string"},
+        "attempts": {"description": "Proposals made, the accepted one included", "type": "integer", "minimum": 1},
         "request": {"type": "string"},
         "output_keys": {"type": "array", "items": {"type": "string"}},
         "intent_p": {"$ref": "#/$defs/probability"},

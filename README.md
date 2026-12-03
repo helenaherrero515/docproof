@@ -11,7 +11,7 @@ DocProof is a Track 2 (Agentic Engineering) entry for the Superlinked x GeekRoom
 
 ## Status
 
-**The scan works; repair does not exist yet.** `docproof scan` ingests RST and Markdown, runs every AWS CLI command at V1 in a locked-down Docker container and triages the failures with deterministic rules. Model triage, retrieval, the repair agent, verification, reports and the evaluation harness are not built: `docproof fix`, `eval` and `label` exit with "not implemented yet", and nothing calls SIE or Claude yet. Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+**The scan works and the repair loop is built; no live model has been called yet.** `docproof scan` ingests RST and Markdown, runs every AWS CLI command at V1 in a locked-down Docker container, triages the failures with rules that read the AWS service models, and checks documented output against them. `docproof fix` hands each confirmed doc bug to a Claude agent that has four tools and no shell, and records a fix only when its rerun passes. The SIE client, model triage and the repair agent are tested against fakes: there are no API keys yet, so no fix has been produced by a real run. Retrieval through SIE, the intent check, approval and PRs, reports and the evaluation harness are not built; `eval` and `label` exit with "not implemented yet". Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Why
 
@@ -27,7 +27,7 @@ Docs rot quietly. `docproof scan` ran a random sample of 800 of the 7,049 exampl
 | Skipped: needs a real shell | 2 |
 | Rejected, cause not yet decided | 1 |
 
-That puts the whole set at roughly 70 broken commands (95% confidence interval: 36 to 138). It also shows that eight of every nine failures are not doc bugs, so triage comes before repair. The rules settle 65 of the 73 failures on their own: 64 that are not doc bugs and 1 that is. The other 7 doc bugs are among the 8 failures the rules leave for model triage, and were confirmed by hand.
+That puts the whole set at roughly 70 broken commands (95% confidence interval: 36 to 138). It also shows that eight of every nine failures are not doc bugs, so triage comes before repair. The rules settle 68 of the 73 failures on their own: 64 that are not doc bugs and 4 that are, each one an option the CLI rejected and the service model does not list, or a `/` written for a line continuation. The other 4 doc bugs are among the 5 failures the rules leave for model triage, and were confirmed by hand.
 
 The sample and the first run come from a pilot whose scripts and raw results are in [`pilot/`](pilot/README.md). Rerunning it through `docproof scan` corrected the pilot's count from 10 doc bugs to 8; the write-up is in [docs/RESEARCH.md](docs/RESEARCH.md).
 
@@ -77,9 +77,9 @@ docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .
 docproof scan path/to/docs --target awscli==1.46.3 --out scan.jsonl
 ```
 
-`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
+`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. `docproof fix scan.jsonl` then repairs what triage sent to repair; it needs the `agent` extra and `ANTHROPIC_API_KEY`, and it never pushes or opens a PR. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
 
-Optional extras: `agent` (Claude Agent SDK), `sie` (SIE SDK, needs Python 3.12), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys.
+Optional extras: `agent` (Claude Agent SDK), `sie` (SIE SDK, needs Python 3.12), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys; `fix` and `scan --model-triage` read it.
 
 ## Layout
 

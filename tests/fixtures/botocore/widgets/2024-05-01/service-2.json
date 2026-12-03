@@ -1,0 +1,342 @@
+{
+ "version": "2.0",
+ "metadata": {
+  "apiVersion": "2024-05-01",
+  "endpointPrefix": "widgets",
+  "protocol": "rest-json",
+  "serviceId": "Widgets"
+ },
+ "operations": {
+  "CreateWidget": {
+   "name": "CreateWidget",
+   "input": {
+    "shape": "CreateWidgetRequest"
+   },
+   "output": {
+    "shape": "CreateWidgetResponse"
+   }
+  },
+  "ListWidgets": {
+   "name": "ListWidgets",
+   "input": {
+    "shape": "ListWidgetsRequest"
+   },
+   "output": {
+    "shape": "ListWidgetsResponse"
+   }
+  },
+  "ListParts": {
+   "name": "ListParts",
+   "input": {
+    "shape": "ListPartsRequest"
+   },
+   "output": {
+    "shape": "ListPartsResponse"
+   }
+  },
+  "GetWidgetBlueprint": {
+   "name": "GetWidgetBlueprint",
+   "input": {
+    "shape": "GetWidgetBlueprintRequest"
+   },
+   "output": {
+    "shape": "GetWidgetBlueprintResponse"
+   }
+  },
+  "DeleteWidget": {
+   "name": "DeleteWidget",
+   "input": {
+    "shape": "DeleteWidgetRequest"
+   }
+  },
+  "ListWidgetARNs": {
+   "name": "ListWidgetARNs",
+   "output": {
+    "shape": "ListWidgetARNsResponse"
+   }
+  }
+ },
+ "shapes": {
+  "CreateWidgetRequest": {
+   "type": "structure",
+   "required": [
+    "widgetName",
+    "clientToken",
+    "dryRun"
+   ],
+   "members": {
+    "widgetName": {
+     "shape": "WidgetName"
+    },
+    "color": {
+     "shape": "Color"
+    },
+    "clientToken": {
+     "shape": "String",
+     "idempotencyToken": true
+    },
+    "dryRun": {
+     "shape": "Boolean"
+    },
+    "weight": {
+     "shape": "Weight"
+    },
+    "tags": {
+     "shape": "TagMap"
+    },
+    "dimensions": {
+     "shape": "Dimensions"
+    },
+    "partIds": {
+     "shape": "PartIdList"
+    },
+    "blueprint": {
+     "shape": "Blob"
+    },
+    "ownerARNs": {
+     "shape": "ArnList"
+    }
+   }
+  },
+  "CreateWidgetResponse": {
+   "type": "structure",
+   "members": {
+    "widgetId": {
+     "shape": "String"
+    },
+    "widgetName": {
+     "shape": "WidgetName"
+    },
+    "status": {
+     "shape": "Status"
+    },
+    "dimensions": {
+     "shape": "Dimensions"
+    }
+   }
+  },
+  "ListWidgetsRequest": {
+   "type": "structure",
+   "members": {
+    "maxResults": {
+     "shape": "Integer"
+    },
+    "nextToken": {
+     "shape": "String"
+    },
+    "status": {
+     "shape": "Status"
+    }
+   }
+  },
+  "ListWidgetsResponse": {
+   "type": "structure",
+   "members": {
+    "widgets": {
+     "shape": "WidgetList"
+    },
+    "nextToken": {
+     "shape": "String"
+    }
+   }
+  },
+  "ListPartsRequest": {
+   "type": "structure",
+   "required": [
+    "widgetId"
+   ],
+   "members": {
+    "widgetId": {
+     "shape": "String"
+    },
+    "marker": {
+     "shape": "String"
+    }
+   }
+  },
+  "ListPartsResponse": {
+   "type": "structure",
+   "members": {
+    "parts": {
+     "shape": "PartList"
+    },
+    "marker": {
+     "shape": "String"
+    }
+   }
+  },
+  "GetWidgetBlueprintRequest": {
+   "type": "structure",
+   "required": [
+    "widgetId"
+   ],
+   "members": {
+    "widgetId": {
+     "shape": "String"
+    }
+   }
+  },
+  "GetWidgetBlueprintResponse": {
+   "type": "structure",
+   "payload": "blueprint",
+   "members": {
+    "blueprint": {
+     "shape": "Blob"
+    },
+    "contentType": {
+     "shape": "String"
+    }
+   }
+  },
+  "DeleteWidgetRequest": {
+   "type": "structure",
+   "required": [
+    "widgetId"
+   ],
+   "members": {
+    "widgetId": {
+     "shape": "String"
+    }
+   }
+  },
+  "ListWidgetARNsResponse": {
+   "type": "structure",
+   "members": {
+    "widgetARNs": {
+     "shape": "ArnList"
+    }
+   }
+  },
+  "WidgetList": {
+   "type": "list",
+   "member": {
+    "shape": "Widget"
+   }
+  },
+  "Widget": {
+   "type": "structure",
+   "members": {
+    "widgetId": {
+     "shape": "String"
+    },
+    "widgetName": {
+     "shape": "WidgetName"
+    },
+    "tags": {
+     "shape": "TagMap"
+    },
+    "parts": {
+     "shape": "PartList"
+    },
+    "partsByName": {
+     "shape": "PartMap"
+    },
+    "metadata": {
+     "shape": "Metadata"
+    }
+   }
+  },
+  "PartList": {
+   "type": "list",
+   "member": {
+    "shape": "Part"
+   }
+  },
+  "PartMap": {
+   "type": "map",
+   "key": {
+    "shape": "String"
+   },
+   "value": {
+    "shape": "Part"
+   }
+  },
+  "Part": {
+   "type": "structure",
+   "members": {
+    "partId": {
+     "shape": "String"
+    },
+    "children": {
+     "shape": "PartList"
+    }
+   }
+  },
+  "Dimensions": {
+   "type": "structure",
+   "members": {
+    "width": {
+     "shape": "Integer"
+    },
+    "height": {
+     "shape": "Integer"
+    }
+   }
+  },
+  "TagMap": {
+   "type": "map",
+   "key": {
+    "shape": "String"
+   },
+   "value": {
+    "shape": "String"
+   }
+  },
+  "PartIdList": {
+   "type": "list",
+   "member": {
+    "shape": "String"
+   }
+  },
+  "ArnList": {
+   "type": "list",
+   "member": {
+    "shape": "String"
+   },
+   "min": 1,
+   "max": 10
+  },
+  "Metadata": {
+   "type": "structure",
+   "members": {},
+   "document": true
+  },
+  "WidgetName": {
+   "type": "string",
+   "min": 3,
+   "max": 64
+  },
+  "Color": {
+   "type": "string",
+   "enum": [
+    "RED",
+    "GREEN",
+    "BLUE"
+   ]
+  },
+  "Status": {
+   "type": "string",
+   "enum": [
+    "PENDING",
+    "ACTIVE"
+   ]
+  },
+  "Weight": {
+   "type": "integer",
+   "min": 1,
+   "max": 500
+  },
+  "String": {
+   "type": "string"
+  },
+  "Integer": {
+   "type": "integer"
+  },
+  "Boolean": {
+   "type": "boolean"
+  },
+  "Blob": {
+   "type": "blob"
+  }
+ }
+}

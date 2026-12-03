@@ -1,0 +1,47 @@
+{
+ "version": "2.0",
+ "metadata": {
+  "apiVersion": "2014-11-12",
+  "endpointPrefix": "config",
+  "protocol": "json",
+  "serviceId": "Config Service"
+ },
+ "operations": {
+  "DescribeRules": {
+   "name": "DescribeRules",
+   "input": {
+    "shape": "DescribeRulesRequest"
+   },
+   "output": {
+    "shape": "DescribeRulesResponse"
+   }
+  }
+ },
+ "shapes": {
+  "DescribeRulesRequest": {
+   "type": "structure",
+   "members": {
+    "RuleNames": {
+     "shape": "RuleNames"
+    }
+   }
+  },
+  "DescribeRulesResponse": {
+   "type": "structure",
+   "members": {
+    "Rules": {
+     "shape": "RuleNames"
+    }
+   }
+  },
+  "RuleNames": {
+   "type": "list",
+   "member": {
+    "shape": "String"
+   }
+  },
+  "String": {
+   "type": "string"
+  }
+ }
+}

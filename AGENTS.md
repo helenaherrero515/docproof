@@ -4,7 +4,7 @@ DocProof finds broken code in docs, fixes it, and proves each fix by running it 
 
 ## Current state
 
-Day 1 is built: `docproof scan` ingests RST and Markdown, parses commands, runs them at V1 in the Docker sandbox and triages failures with deterministic rules. Implemented modules: `ingest/rst.py`, `ingest/markdown.py`, `extract/shell.py`, `sandbox/levels.py`, `sandbox/runner.py`, `triage/rules.py`, `cli.py` (scan only). Everything else under `docproof/` is still a stub whose docstring states its job. No SIE or Claude call exists yet. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Days 1 and 2 are built. `docproof scan` ingests RST and Markdown, runs commands at V1 in the Docker sandbox, triages failures with rules that read the AWS service models, and checks documented output keys against them. `docproof fix` runs the repair agent on records triaged to repair. Implemented modules: `ingest/rst.py`, `ingest/markdown.py`, `extract/shell.py`, `extract/facts.py` (output pairing only), `sandbox/levels.py`, `sandbox/runner.py`, `triage/rules.py`, `triage/classify.py`, `sie.py`, `retrieve/sources/aws.py` (service models only), `verify/shape.py` (model check only), `agent/policy.py`, `agent/audit.py`, `agent/tools.py`, `agent/repair.py`, `cli.py` (scan and fix). Everything else under `docproof/` is still a stub whose docstring states its job. No live SIE or Claude call has been made yet: there are no keys, so both are tested against fakes. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Where to look
 
@@ -41,12 +41,15 @@ python -m venv .venv
 pip install -e ".[dev]"
 pytest                          # includes the golden cases; Docker tests skip when Docker is off
 pytest -m "not docker"          # fast loop, no containers
+pytest -m sie -rs               # live SIE calls; skipped without SIE_API_KEY
 ruff check .
 docproof --help
 docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .   # needed before `docproof scan`
 ```
 
-- Python 3.11 minimum, 3.12 target. Integrations are optional extras: `agent`, `sie`, `emulator`.
+- Python 3.11 minimum, 3.12 target. Integrations are optional extras: `agent`, `sie`, `emulator`. The `sie` extra needs 3.12. The SDKs are imported lazily, so the test suite passes with only `dev` installed.
+- `triage` must not import from `retrieve`. A rule that needs the service models takes a `lookup` argument, and `cli.py` passes `retrieve.sources.aws.inspect_command` in.
+- The service models are data copied out of the sandbox image into `.docproof/models/` (gitignored). The table of CLI customizations in `retrieve/sources/aws.py` belongs to awscli 1.46.3: regenerate it when the pinned version changes.
 - A package imports only from packages earlier in the pipeline and from `docproof.sie`. Order: `ingest`, `extract`, `sandbox`, `triage`, `retrieve`, `agent`, `verify`, `report`; `eval` drives all of them.
 - Only `docproof.sie` talks to SIE. Only `docproof.sandbox` executes snippet code. Only `docproof.agent.policy` allows or denies a tool call.
 - Change the snippet schema and `docs/DATA_MODEL.md` before code that depends on the change.

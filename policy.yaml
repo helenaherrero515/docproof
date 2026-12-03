@@ -1,5 +1,6 @@
 # The single list of what the repair agent may do. See docs/SAFETY.md.
 # Read by docproof.agent.policy; every guard fails closed.
+# Order of precedence: deny beats ask beats allow. A tool named nowhere here is denied.
 
 sandbox:
   v0_v1_network: none
@@ -7,11 +8,32 @@ sandbox:
   timeout_seconds: 20
   credentials: dummy
 
+# The tools the agent may call. Names are bare; mcp__docproof__<name> is the same tool.
+allow:
+  - tools: ['run_snippet', 'search_evidence', 'propose_fix', 'request_human']
+
+# Checked against the `code` of run_snippet and propose_fix. Each regex is tried on the code
+# with line continuations joined and whitespace collapsed, and again with quotes and
+# backslashes removed. They are a tripwire, not the protection: the agent has no shell and
+# the sandbox has no network.
 deny:
-  - regex: '\brm\s+-rf\b'
-  - regex: 'curl[^|]*\|\s*(ba)?sh'
+  - regex: '(?<!aws s3 )\brm\s+(?:(?:(?!(?<!aws s3 )\brm\s)[^\n|;&])*\s)?(?:-[A-Za-z]*[rR][A-Za-z]*|--r[ecursiv]*)(?![\w-])'
+    why: a recursive delete
+  - regex: '\|&?\s*(?:(?:[\w./-]*/)?(?:sudo|doas|env|exec|nohup|command|time|nice|xargs|busybox)\s+(?:[-\w=]+\s+)*?)?(?:[\w./-]*/)?(?:ba|z|da|k)?sh(?![\w.-])'
+    why: a pipe into a shell
+  - regex: '\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n])*\|&?\s*(?:sudo\s+(?:-\S+\s+)*)?(?:[\w./-]*/)?(?:python[\d.]*|perl|ruby|node|php)(?![\w.-])'
+    why: a download piped into an interpreter
+  - regex: '(?:\b(?:(?:ba|z|da|k)?sh|python[\d.]*|perl|ruby|node|eval|source|exec)\s(?:(?!\b(?:(?:ba|z|da|k)?sh|python[\d.]*|perl|ruby|node|eval|source|exec)\s)[^\n|;])*|(?<!\S)\.\s+)(?:<\(|\$\(|`)\s*(?:sudo\s+)?(?:curl|wget)\b'
+    why: a download run through a shell or interpreter
+  # AWS actions as service:Operation. Denied when a run could reach a real endpoint (V3).
   - aws_outside_emulator: ['iam:*', 'organizations:*', 's3:DeleteBucket']
+  # run_snippet: no endpoint, profile, credential or `aws configure` in the code, at any level.
+  # propose_fix: no credential and no `aws configure`; a profile may stay; an endpoint may
+  # stay only if its host is one of these or a subdomain of one: the machine itself, AWS,
+  # and the names reserved for documentation.
   - endpoint_override_removed: true
+    fix_endpoint_hosts: ['localhost', '127.0.0.1', 'amazonaws.com', 'amazonaws.com.cn', 'api.aws',
+                         'example.com', 'example.org', 'example.net']
 
 ask:
   - tools: ['open_pr', 'push_branch']

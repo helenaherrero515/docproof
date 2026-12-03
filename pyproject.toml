@@ -38,7 +38,10 @@ docproof = ["schemas/*.json", "eval/manifests/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["docker: needs Docker and the docproof-sandbox image; skipped when unavailable"]
+markers = [
+    "docker: needs Docker and the docproof-sandbox image; skipped when unavailable",
+    "sie: calls the live SIE service; skipped without SIE_API_KEY",
+]
 
 [tool.ruff]
 line-length = 100
