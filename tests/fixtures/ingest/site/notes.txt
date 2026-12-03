@@ -1,0 +1,3 @@
+Not a doc format the ingester reads. ::
+
+    aws widgets never-ingested
