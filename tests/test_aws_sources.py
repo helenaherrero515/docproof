@@ -640,7 +640,10 @@ def _skip_docker_tests_without_docker(request):
 
 
 @pytest.fixture(scope="module")
-def real_models(tmp_path_factory):
+def real_models(tmp_path_factory, sandbox_problem):
+    # Module scope is set up before the function-scoped skip above, so it must skip itself.
+    if sandbox_problem:
+        pytest.skip(sandbox_problem)
     dest = tmp_path_factory.mktemp("models") / "sandbox"
     return ServiceModels(aws.export_models(runner.SandboxConfig().image, dest))
 
