@@ -148,9 +148,9 @@ def test_an_approval_is_recorded(tmp_path):
         tool_input={"branch": "fix/omics"},
         decision="ask",
         rule="ask.tool",
-        approver="helena 2026-12-05T10:00:00Z approved",
+        approver="maintainer 2026-12-05T10:00:00Z approved",
     )
-    assert line["approver"] == "helena 2026-12-05T10:00:00Z approved"
+    assert line["approver"] == "maintainer 2026-12-05T10:00:00Z approved"
 
 
 def test_two_logs_on_one_file_append_and_keep_what_was_there(tmp_path):
