@@ -33,7 +33,7 @@ def test_cli_has_the_four_commands():
 
 
 def test_unbuilt_cli_commands_fail_loudly(capsys):
-    assert cli.main(["fix"]) == 2
+    assert cli.main(["eval"]) == 2
     assert "not implemented yet" in capsys.readouterr().err
 
 
