@@ -32,8 +32,8 @@ def test_cli_has_the_four_commands():
     assert set(cli.COMMANDS) == {"scan", "fix", "eval", "label"}
 
 
-def test_cli_commands_are_stubs_that_fail_loudly(capsys):
-    assert cli.main(["scan"]) == 2
+def test_unbuilt_cli_commands_fail_loudly(capsys):
+    assert cli.main(["fix"]) == 2
     assert "not implemented yet" in capsys.readouterr().err
 
 
@@ -58,10 +58,10 @@ def test_golden_cases_are_the_21_pilot_rejections():
     assert len({r["id"] for r in rows}) == 21
     assert all(r["outcome"].startswith("rejected_") for r in rows)
     assert Counter(r["expected_class"] for r in rows) == {
-        "doc_bug": 10,
+        "doc_bug": 8,
         "placeholder": 5,
         "needs_fixture": 4,
-        "environment_or_harness": 2,
+        "environment_or_harness": 4,
     }
     assert {r["expected_class"] for r in rows} <= TRIAGE_CLASSES
 
