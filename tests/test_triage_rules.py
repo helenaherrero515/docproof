@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from docproof.triage import rules
 from docproof.triage.rules import CLASSES, classify
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -352,3 +353,49 @@ def test_the_lookup_never_overrides_an_earlier_rule_or_a_passing_run():
             assert after == before
     passed = record("aws omics create-share --name x", "accepted_by_cli", "")
     assert classify(passed, everything) is None
+
+
+# --- V2: what the emulator's answer settles -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "outcome, triage_class",
+    [
+        ("emulator_not_implemented", "emulator_gap"),
+        ("emulator_error", "emulator_gap"),
+        ("missing_resource", "needs_fixture"),
+        ("already_exists", "needs_fixture"),
+        ("emulator_unreachable", "environment_or_harness"),
+        ("sandbox_error", "environment_or_harness"),
+    ],
+)
+def test_a_v2_outcome_with_one_reading_is_settled_by_a_rule(outcome, triage_class):
+    record = {"code": "aws s3 ls", "v2": {"level": "V2", "outcome": outcome, "error": ""}}
+    assert rules.classify_v2(record) == {
+        "class": triage_class,
+        "classify_score": None,
+        "decide_p": None,
+        "rule": f"v2_{outcome}",
+    }
+    assert triage_class in rules.CLASSES
+
+
+@pytest.mark.parametrize(
+    "v2",
+    [
+        None,
+        {},
+        {"outcome": "executed"},
+        {"outcome": "service_error"},  # the emulator refused it: doc bug, fixture or Moto
+        {"outcome": "timeout"},
+        {"outcome": "other"},
+        {"outcome": "rejected_unknown_option"},
+        {"outcome": None},
+    ],
+)
+def test_a_v2_outcome_with_more_than_one_reading_is_left_undecided(v2):
+    assert rules.classify_v2({"code": "aws s3 ls", "v2": v2}) is None
+
+
+def test_no_v2_rule_ever_calls_a_doc_bug():
+    assert all(triage_class != "doc_bug" for _, triage_class in rules._V2_RULES.values())
