@@ -1,0 +1,78 @@
+# Demo case 3: two public AWS blog tutorials from late 2019, written for AWS CLI v1 and
+# checked here against CLI v2. The repo stores this manifest, never the pages themselves
+# (AGENTS.md rule 10). See docs/DEMO.md and D-41 in docs/DECISIONS.md.
+
+name: case3-aws-blog-2019
+format: pdf
+
+sources:
+  - id: batch-cloudformation
+    title: Orchestrating an application process with AWS Batch using AWS CloudFormation
+    url: https://aws.amazon.com/blogs/compute/orchestrating-an-application-process-with-aws-batch-using-aws-cloudformation/
+    published: "2019-12-17"
+    save_as: corpora/case3/batch-cloudformation.pdf
+  - id: fmriprep
+    title: fMRI data preprocessing on AWS using fMRIPrep
+    url: https://aws.amazon.com/blogs/opensource/fmri-data-preprocessing-aws-fmriprep/
+    published: "2019-11-29"
+    save_as: corpora/case3/fmriprep.pdf
+
+# How to get the input. corpora/ is gitignored, so nothing here is committed.
+#   1. Open each url in a browser and print it to PDF at the save_as path.
+#   2. docproof scan corpora/case3 --target awscli==2.43.2 --level V2 --out case3.jsonl
+#      (needs SIE_API_KEY: the PDFs are read through SIE document-to-markdown; each
+#      conversion is kept in .docproof/markdown/<sha256>.md and reused after that).
+# Pages change. If a page no longer holds a command below, this manifest is out of date:
+# the commands were read from the pages on the snapshot date.
+snapshot: "2026-12-03"
+
+targets:
+  written_for:
+    awscli: "1.46.3"
+    image: docproof-sandbox
+  checked_against:
+    awscli: "2.43.2"
+    image: docproof-sandbox-v2
+
+# What each command did at V1, networking off, under both CLIs on the snapshot date.
+commands:
+  - source: batch-cloudformation
+    code: aws ecr get-login --region us-west-2 --no-include-email
+    v1: accepted_by_cli
+    v2: rejected_unknown_command   # "Found invalid choice 'get-login'": removed in CLI v2
+    expected_class: doc_bug
+    fix: aws ecr get-login-password --region us-west-2
+    fix_v1: accepted_by_cli
+    fix_v2: accepted_by_cli
+    # The page pipes the old command's output into a shell; the new one prints a password
+    # for `docker login --password-stdin`. The prose around the fix needs a person.
+  - source: batch-cloudformation
+    code: >-
+      aws cloudformation create-stack --stack-name batch-processing-job
+      --template-body file://template/template.yaml --capabilities CAPABILITY_NAMED_IAM
+    v1: needs_local_file
+    v2: needs_local_file
+    expected_class: needs_fixture
+  - source: batch-cloudformation
+    code: aws cloudformation delete-stack --stack-name batch-processing-job
+    v1: accepted_by_cli
+    v2: accepted_by_cli
+  - source: fmriprep
+    # The page has an en dash where "--" was meant. It fails under both CLIs.
+    code: "aws s3 cp –recursive ./hcp_example_bids s3://fmriprep-input-xqq/"
+    v1: rejected_unknown_option
+    v2: rejected_unknown_option
+    expected_class: doc_bug
+    fix: aws s3 cp --recursive ./hcp_example_bids s3://fmriprep-input-xqq/
+    fix_v1: needs_local_file       # the directory is the reader's own data
+    fix_v2: needs_local_file
+  - source: fmriprep
+    code: >-
+      aws lambda invoke --function-name fmriprep-lambda-xqq --payload '{"test": "test"}' out
+    v1: accepted_by_cli
+    v2: accepted_by_cli
+    # Not a V1 finding. CLI v2 reads --payload as base64 by default, so this raw JSON is
+    # sent as other bytes than the page means, but 2.43.2 accepts the argument and only the
+    # request body is wrong. Showing it needs V2 (Lambda in Moto runs functions in Docker,
+    # which the emulator network does not allow) or a check of the request itself.
+    known_gap: payload_encoding_not_visible_at_v1

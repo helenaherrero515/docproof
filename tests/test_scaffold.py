@@ -29,7 +29,7 @@ def test_every_module_imports():
 
 
 def test_cli_has_the_four_commands():
-    assert set(cli.COMMANDS) == {"scan", "fix", "eval", "label"}
+    assert set(cli.COMMANDS) == {"scan", "fix", "report", "pr", "eval", "label"}
 
 
 def test_unbuilt_cli_commands_fail_loudly(capsys):
@@ -80,3 +80,23 @@ def test_manifest_pins_the_pilot_corpus():
     assert manifest["sha"] == "f3362d8"
     assert manifest["tools"]["awscli"] == "1.46.3"
     assert (ROOT / manifest["sample"]["results"]).exists()
+
+
+def test_the_case_3_manifest_points_at_the_pages_and_holds_no_copy_of_them():
+    path = ROOT / "docproof" / "eval" / "manifests" / "case3-aws-blog-2019.yaml"
+    manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+    sources = {source["id"]: source for source in manifest["sources"]}
+    for source in sources.values():
+        assert source["url"].startswith("https://aws.amazon.com/blogs/")
+        assert source["save_as"].startswith("corpora/")  # gitignored: rule 10
+    assert manifest["targets"]["checked_against"]["awscli"].startswith("2.")
+    for command in manifest["commands"]:
+        assert command["source"] in sources and command["code"].startswith("aws ")
+        assert command["v1"] and command["v2"]
+    # The file is commands and outcomes, not the tutorials' text.
+    assert len(path.read_text(encoding="utf-8")) < 6000
+    broke = [c for c in manifest["commands"] if c["v1"] == "accepted_by_cli" != c["v2"]]
+    assert [c["code"] for c in broke] == ["aws ecr get-login --region us-west-2 --no-include-email"]
+    assert not (ROOT / "corpora" / "case3").exists() or (ROOT / ".gitignore").read_text(
+        encoding="utf-8"
+    ).count("corpora")
