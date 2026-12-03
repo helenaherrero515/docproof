@@ -41,16 +41,21 @@ The same record lives in [`tests/golden/omics_create_share.record.json`](../test
 | Section | Written by | Fields |
 | --- | --- | --- |
 | `id`, `source`, `kind`, `code`, `language` | `ingest` | See "Ids and code" below |
+| `conversion` | `ingest` | Only on a snippet from a converted document (a PDF). `confidence` (`ok` or `low`), `flags` (why it is low, for example `typographic_dash` or `dangling_continuation`), `repairs` (what ingest undid, for example `typographic_quotes`) and `original` (the block before those repairs). A `low` snippet is run but never repaired: it goes to a person |
 | `target` | the CLI | A pinned tool version such as `awscli==1.46.3`, from `--target` |
 | `facts` | `extract` | `output_id` (the output block that documents the command's result: the first `output` block after it in the same file) and `output_keys` (the top-level keys of that block's JSON) today; `placeholders`, `files`, prerequisites and env vars once the model extraction exists |
 | `shape` | `verify` | `unknown_keys`: dotted paths of documented output keys that the operation's output shape in the service model does not have, for example `Reservations[].Instances[].Foo`. Present only when a comparison ran; an empty list means the output matched |
 | `run` | `sandbox` | `level` of the check that produced the outcome, `outcome`, `error` (the last 2,000 characters of stderr), `returncode`, `duration` in seconds |
+| `v2` | `sandbox` | The run against the emulator, for a command that passed V1 and only with `--level V2`: `level` (always `V2`), `outcome`, `error`, `output` (what the command printed, up to 20,000 characters), `returncode`, `duration`. It never changes `run` |
 | `triage` | `triage` | `class`, `rule` (the id of the deterministic rule that decided it, when one did), `classify_score` (SIE Classify), `decide_p` (SIE Decide). `docproof.triage.classify.route` turns the section into the next step: repair, human or report |
 | `evidence` | `retrieve` | The top chunks handed to the repair agent |
+| `screen` | `extract` | What the injection screen kept from the repair agent: `guard` (`used`, `not_used` or `unavailable`), `guard_error`, `pieces` screened, `unscreened` (pieces only the rules read), `html_comments` dropped, and `withheld`, one entry per piece with `where` (`prose`, `comment` or `code`), `line`, `rule`, `reason` and the start of the `text` |
 | `repair` | `agent` | How the repair session ended: `status` (`fixed`, `needs_human` or `failed`), `reason`, `attempts` (proposals made) and `cost` (what the SDK reported) |
-| `fix` | `agent`, then `verify` | Present only when a proposal passed its rerun. `code`, `level` verified, `evidence` (the chunk the proposal cited), `attempts`, `approved_by`; later `request` (the botocore request line), `output_keys` and `intent_p` (SIE Decide) |
+| `fix` | `agent`, then `verify` | Present only when a proposal passed its rerun. `code`, `level` (set by the independent rerun, see `verify`), `evidence` (the chunk the proposal cited), `attempts`, `intent_p` (SIE Decide; null when it was not or could not be asked), `approved_by` ("<name> <UTC time>", written only by an approval); later `request` (the botocore request line) and `output_keys` |
+| `verify` | `verify` | The independent rerun of the fix: `level` (the highest level that passed, or null) and `runs`, one entry per level tried with `outcome` and `error`. `fix.level` is copied from here. A fix that passed no level is moved out of `fix` into `verify.rejected` |
+| `pr` | `report` | What happened when the fix was offered as a pull request: `status` (`opened`, `declined`, `blocked`, `push_failed` or `pr_failed`), `repo`, `branch`, `commit`, `reason`, `url`, `approver`, `time` |
 
-A stage only writes its own section. A missing section means the stage has not run or did not apply (a snippet that passes V1 has no `triage`, `evidence` or `fix`). A failed run with no `triage` section is undecided: no rule was certain, and it waits for model triage (`docproof scan --model-triage`).
+A stage only writes its own section. A missing section means the stage has not run or did not apply (a snippet that passes V1 has no `evidence` or `fix`, and no `triage` unless the emulator could not run it at V2). A failed run with no `triage` section is undecided: no rule was certain, and it waits for model triage (`docproof scan --model-triage`).
 
 The output shape check does not run for a command whose output the model cannot describe: one with `--query`, a non-JSON `--output` or `--generate-cli-skeleton`, one whose documented output is not a JSON object, and one that is not a modeled operation (`aws s3 cp`).
 
@@ -59,6 +64,7 @@ The output shape check does not run for a command whose output the model cannot 
 - A `command` block's id is `<file>#<n>`, where n is its 0-based index among the command blocks of that file. This matches the `idx` in `pilot/v1_sample.jsonl`. Other kinds use `<file>#<kind><n>`, counting within the kind, for example `omics/create-share.rst#output0`.
 - `file` is a POSIX-style path relative to the scanned root.
 - `source.line` is the 1-based line of the block's first line of code.
+- For a PDF, `source.markdown` is the saved Markdown conversion (`.docproof/markdown/<sha256 of the PDF>.md`) and `source.line` counts in that file.
 - `code` is the block as written in the doc: dedented, with line breaks and continuations kept. Nothing is normalized at ingest, so a later fix can be a minimal diff. `docproof.extract.shell.normalize` joins continuations when a command is parsed.
 - `language` for an RST command block is `bash`, or `cmd` when a line ends in `^` (a Windows continuation).
 
@@ -95,6 +101,8 @@ Three were added in the port:
 
 The V0 syntax check returns `parses`, `syntax_error`, `not_checked` (no parser for that language) or a `skipped_*` outcome. For bash it never returns `syntax_error`: the shell parser also fails on valid input, so its failure proves nothing.
 
+**`v2.outcome`** has its own values, because at V2 the emulator answers: `executed` (the pass), `emulator_not_implemented`, `emulator_error`, `missing_resource`, `already_exists`, `service_error`, `emulator_unreachable`, `timeout`, `sandbox_error`, `other`, and the V1 refusals when the CLI still rejects the command. Rules map the first five failures to `emulator_gap`, `needs_fixture` and `environment_or_harness` (rule ids start with `v2_`); none of them is ever `doc_bug`, and `service_error` is left undecided.
+
 An outcome is what the tool said; a class is what it means. The mapping is not one to one (see the table in [RESEARCH.md](RESEARCH.md#raw-harness-labels-versus-hand-triage)), which is why triage exists.
 
 ## Audit line
@@ -104,7 +112,7 @@ An outcome is what the tool said; a class is what it means. The mapping is not o
 | Field | Content |
 | --- | --- |
 | `time` | UTC timestamp, to the millisecond |
-| `tool` | Tool name, for example `mcp__docproof__run_snippet` |
+| `tool` | Tool name, for example `mcp__docproof__run_snippet`. Four names are not agent tools: `push_branch` and `open_pr` (the approval), `injection_screen` (a piece withheld from the agent, decision `deny`, rule `screen.<rule>`) and `verify_intent` (a fix under the intent threshold, decision `ask`, rule `verify.intent`) |
 | `tool_use_id` | The model's id for the call; ties a decision line to its result line |
 | `args_hash` | SHA-256 of the tool arguments. The arguments themselves are not stored |
 | `decision` | `allow`, `deny` or `ask` |
@@ -117,11 +125,11 @@ An outcome is what the tool said; a class is what it means. The mapping is not o
 
 ## Corpus manifest
 
-A YAML file per corpus in `docproof/eval/manifests/` pins the repo URL, commit SHA, docs path, tool versions and the sample seed, so a run can be reproduced (NFR-3). See [`aws-cli-v1.yaml`](../docproof/eval/manifests/aws-cli-v1.yaml).
+A YAML file per corpus in `docproof/eval/manifests/` pins the repo URL, commit SHA, docs path, tool versions and the sample seed, so a run can be reproduced (NFR-3). See [`aws-cli-v1.yaml`](../docproof/eval/manifests/aws-cli-v1.yaml). A manifest for pages that are not in a repository, such as [`case3-aws-blog-2019.yaml`](../docproof/eval/manifests/case3-aws-blog-2019.yaml), lists the URLs, the snapshot date, where to save each page and what every command did on that date.
 
 ## Label file
 
-`docproof label` writes a CSV with one row per sampled failure: snippet id, class, and doc bug yes or no. 200 rows form the triage answer key used in [EVALUATION.md](EVALUATION.md).
+`docproof label` writes a CSV with one row per sampled failure. The columns are `id`, `class` (one of the six), `doc_bug` (`yes` or `no`), `note`, `target` and `outcome`. Rows are appended as they are answered, and a snippet already in the file is not asked again. The person labeling is not shown what triage decided. 200 rows form the triage answer key used in [EVALUATION.md](EVALUATION.md).
 
 ## Golden cases
 

@@ -18,7 +18,19 @@
         "repo": {"type": "string"},
         "sha": {"type": "string"},
         "file": {"type": "string"},
-        "line": {"type": "integer", "minimum": 1}
+        "line": {"type": "integer", "minimum": 1},
+        "markdown": {"description": "For a converted document (a PDF): the saved Markdown conversion that `line` counts in", "type": "string"}
+      }
+    },
+    "conversion": {
+      "description": "Only on a snippet from a converted document: how far the conversion can be trusted",
+      "type": "object",
+      "required": ["confidence"],
+      "properties": {
+        "confidence": {"description": "low: a person looks before anything is repaired", "enum": ["ok", "low"]},
+        "flags": {"description": "Why the confidence is low", "type": "array", "items": {"type": "string"}},
+        "repairs": {"description": "What ingest undid (ligatures, typographic quotes, dashes)", "type": "array", "items": {"type": "string"}},
+        "original": {"description": "The block as converted, before those repairs", "type": "string"}
       }
     },
     "target": {
@@ -57,6 +69,19 @@
         "duration": {"type": "number", "minimum": 0}
       }
     },
+    "v2": {
+      "description": "The run against the emulator, for a command that passed V1",
+      "type": "object",
+      "required": ["level", "outcome"],
+      "properties": {
+        "level": {"const": "V2"},
+        "outcome": {"type": "string"},
+        "error": {"type": "string"},
+        "output": {"description": "What the command printed, for the output shape check", "type": "string"},
+        "returncode": {"type": ["integer", "null"]},
+        "duration": {"type": "number", "minimum": 0}
+      }
+    },
     "triage": {
       "type": "object",
       "required": ["class"],
@@ -77,6 +102,32 @@
       }
     },
     "evidence": {"type": "array", "items": {"type": "string"}},
+    "screen": {
+      "description": "What the injection screen withheld from the repair agent",
+      "type": "object",
+      "required": ["guard", "withheld"],
+      "properties": {
+        "guard": {"description": "Whether SIE Guard read the text as well as the rules", "enum": ["used", "not_used", "unavailable"]},
+        "guard_error": {"type": "string"},
+        "pieces": {"type": "integer", "minimum": 0},
+        "unscreened": {"description": "Pieces Guard could not read; the rules still did", "type": "integer", "minimum": 0},
+        "html_comments": {"type": "integer", "minimum": 0},
+        "withheld": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["where", "rule"],
+            "properties": {
+              "where": {"enum": ["prose", "comment", "code"]},
+              "line": {"type": ["integer", "null"]},
+              "rule": {"type": "string"},
+              "reason": {"type": "string"},
+              "text": {"description": "The start of the withheld text, for a person to read", "type": "string"}
+            }
+          }
+        }
+      }
+    },
     "repair": {
       "description": "How the repair session for this snippet ended",
       "type": "object",
@@ -100,6 +151,42 @@
         "output_keys": {"type": "array", "items": {"type": "string"}},
         "intent_p": {"$ref": "#/$defs/probability"},
         "approved_by": {"type": ["string", "null"]}
+      }
+    },
+    "verify": {
+      "description": "The independent rerun of the fix. `fix.level` is copied from here",
+      "type": "object",
+      "required": ["level", "runs"],
+      "properties": {
+        "level": {"description": "The highest level that passed, or null when none did", "enum": ["V0", "V1", "V2", "V3", null]},
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["level", "outcome"],
+            "properties": {
+              "level": {"$ref": "#/$defs/level"},
+              "outcome": {"type": "string"},
+              "error": {"type": "string"}
+            }
+          }
+        },
+        "rejected": {"description": "The fix section of a fix that passed no level", "type": "object"}
+      }
+    },
+    "pr": {
+      "description": "What happened when the fix was offered as a pull request",
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["opened", "declined", "blocked", "push_failed", "pr_failed"]},
+        "repo": {"type": "string"},
+        "branch": {"type": "string"},
+        "commit": {"type": "string"},
+        "reason": {"type": "string"},
+        "url": {"type": ["string", "null"]},
+        "approver": {"type": ["string", "null"]},
+        "time": {"type": "string"}
       }
     }
   },
