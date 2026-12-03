@@ -1,0 +1,15 @@
+{
+ "pagination": {
+  "ListWidgets": {
+   "input_token": "nextToken",
+   "output_token": "nextToken",
+   "limit_key": "maxResults",
+   "result_key": "widgets"
+  },
+  "ListParts": {
+   "input_token": "marker",
+   "output_token": "marker",
+   "result_key": "parts"
+  }
+ }
+}
