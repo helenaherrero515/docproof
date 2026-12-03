@@ -15,7 +15,7 @@ v0.1 succeeds if the demo shows three real fixes with proof, a measured differen
 
 Four minutes, covering every item the track's demo list asks for, in the order a judge checks them.
 
-1. **0:00 to 0:20, the problem.** The pilot chart: one in 80 sampled AWS CLI examples fails on a real doc bug.
+1. **0:00 to 0:20, the problem.** The pilot chart: one in 100 sampled AWS CLI examples fails on a real doc bug (8 of 800).
 2. **0:20 to 0:50, the scan.** `docproof scan` over the aws-cli examples with an 800-command sample. Counts per class fill in live, with SIE's triage visible in the log.
 3. **0:50 to 1:40, case 1 (omics).** Bug card, the evidence chunk showing `shareName`, the diff, the V1 run with its request log line, the prose check with its probability, the approval prompt, then the PR in the fork.
 4. **1:40 to 2:10, case 2 (lakeformation).** The same flow, shown faster.

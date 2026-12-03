@@ -69,7 +69,7 @@ A free extra check at V1: compare the documented output keys with the service mo
 | SIE | `sie-sdk`, `SIEClient()` reads `SIE_API_KEY`; one thin client in `docproof/sie.py` with retries, 429 backoff and caching | US-region key; local CPU image for models missing on Serverless |
 | AWS emulator | Moto server on port 5000 | LocalStack optional (needs an auth token) |
 | Sandbox | Docker, one container per run, dummy credentials | Image in `docker/sandbox.Dockerfile` |
-| Shell parsing | bashlex | Replaces the pilot's regex parser, which caused the 2 harness artifacts |
+| Shell parsing | bashlex, with a shlex fallback | Replaces the pilot's regex handling, which misread a pipe without spaces, a `>` inside a quoted string, and quoted `$` and backticks |
 
 Constraints and fallbacks for each choice are in [RESEARCH.md](RESEARCH.md#4-the-stack-exists-with-three-constraints-to-plan-around).
 

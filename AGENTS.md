@@ -4,7 +4,7 @@ DocProof finds broken code in docs, fixes it, and proves each fix by running it 
 
 ## Current state
 
-Scaffold only. Every module under `docproof/` is a stub whose docstring states its job. Nothing is implemented yet. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Day 1 is built: `docproof scan` ingests RST and Markdown, parses commands, runs them at V1 in the Docker sandbox and triages failures with deterministic rules. Implemented modules: `ingest/rst.py`, `ingest/markdown.py`, `extract/shell.py`, `sandbox/levels.py`, `sandbox/runner.py`, `triage/rules.py`, `cli.py` (scan only). Everything else under `docproof/` is still a stub whose docstring states its job. No SIE or Claude call exists yet. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Where to look
 
@@ -39,9 +39,11 @@ Scaffold only. Every module under `docproof/` is a stub whose docstring states i
 python -m venv .venv
 .venv/Scripts/activate          # Windows; use `source .venv/bin/activate` elsewhere
 pip install -e ".[dev]"
-pytest                          # includes the golden cases
+pytest                          # includes the golden cases; Docker tests skip when Docker is off
+pytest -m "not docker"          # fast loop, no containers
 ruff check .
 docproof --help
+docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .   # needed before `docproof scan`
 ```
 
 - Python 3.11 minimum, 3.12 target. Integrations are optional extras: `agent`, `sie`, `emulator`.

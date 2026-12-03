@@ -50,6 +50,8 @@ The closest product is Mintlify Autopilot. DocProof handles what it does not: do
 
 AWS's official CLI examples contain roughly 90 commands that today's CLI rejects (95% confidence interval: 48 to 161). The pilot ran a random sample of 800 of the 7,049 example commands in the aws-cli repo through the CLI with networking cut off, and 10 failed on real doc bugs.
 
+> This section reports the pilot as it was run. Rerunning it through `docproof scan` corrected the count to 8 doc bugs, roughly 70 across the set (36 to 138). See [Corrections from the port](#corrections-from-the-port-dec-3).
+
 Pilot inputs: `aws/aws-cli` branch `develop` at `f3362d8` (Dec 2, 2026), 800 of 7,049 commands, `awscli` 1.46.3 with botocore 1.43.62. The scripts and the raw results are in [`pilot/`](../pilot/README.md).
 
 How the check works: each command runs as an argument list (no shell) with `--endpoint-url` aimed at a closed local port. If the CLI accepts a command, the only error is "Could not connect to the endpoint URL". Anything else is a rejection before a request could leave the machine, so this check (V1, see [ARCHITECTURE.md](ARCHITECTURE.md#verification-levels)) needs no AWS account and no emulator.
@@ -96,6 +98,28 @@ The pilot script's automatic labels and the hand triage above do not line up one
 | `skipped_shell_features`, `skipped_unparseable_quotes` | 4 | Skipped |
 
 So the 21 `rejected_*` rows are 10 doc bugs, 5 placeholders, 4 fixture cases and 2 harness artifacts. They are the golden regression cases in [`tests/golden/`](../tests/golden/README.md). The first rule to add when porting the pilot: "Blob values must be a path to a file" means a missing fixture, not a malformed value.
+
+### Corrections from the port (Dec 3)
+
+Porting the pilot into `docproof scan` and rerunning the same 800 commands in the sandbox reproduced 791 of the 800 outcomes. The other 9 differ for reasons checked against the source files, and they change the pilot's headline count from 10 real doc bugs to 8.
+
+| Example | Pilot said | What it is | Now |
+| --- | --- | --- | --- |
+| `ec2/create-ipam.rst#1`, `ec2/describe-ipam-pool-allocations.rst#3`, `ec2/get-ipam-pool-cidrs.rst#1` | Doc bug: `^` continuations in a bash block | Not a bug. Each is a block labeled `(Windows)::` that sits next to a correct `(Linux)::` block. The pilot ran Windows examples through a POSIX parser | `skipped_windows_shell` |
+| `ec2/create-fleet.rst#3` | Harness artifact: the parser merged two blocks | A real doc bug. The source lost a line break (`file://file_name.jsonContents of file_name.json::`), and docutils reads one literal block there too | `rejected_unknown_option`, expected class `doc_bug` |
+| `directconnect/describe-connection-loa.rst#0` | Harness artifact | Confirmed: `loa.loaContent\|base64` is a valid pipe that the pilot's split on `" \| "` missed | `accepted_by_cli` |
+| `athena/create-named-query.rst#0` | Skipped, unparseable quotes | A third harness artifact: the pilot split on a `>` inside a quoted SQL string | `accepted_by_cli` |
+| `autoscaling/create-auto-scaling-group.rst#2`, `autoscaling/describe-auto-scaling-groups.rst#5` | Skipped, shell features | `'$Latest'` and backticks inside single quotes are literal text | `accepted_by_cli` |
+| `comprehend/classify-document.rst#0` | Accepted | `--text "... to win $5000"` is in double quotes, so a shell sends "to win 000". A likely doc bug that V1 cannot see | `skipped_shell_features` |
+| `kms/update-custom-key-store.rst#4` | Accepted | CLI v1 tries to fetch the `https://` value of `--xks-proxy-uri-endpoint`. The pilot counted the failed fetch as acceptance | `rejected_url_param_fetch`, undecided |
+
+Corrected reading of the sample: 8 confirmed doc bugs in 800 commands (redshift, the two codecommit files, omics, lakeformation, ivs-realtime, lambda/invoke and ec2/create-fleet), which puts the whole set at roughly 70 broken commands (95% Wilson interval: 36 to 138). Two more are candidates that need a closer look (comprehend and kms).
+
+Three things follow for the design:
+
+1. **A Windows block is not a bash block.** Across the corpus, 81 `^` continuation lines sit in 27 files, and every one is presented as a Windows example. Ingest tags them `cmd` and V1 skips them.
+2. **`/` as a continuation is a real bug.** 8 files in the corpus use it, none labeled Windows. Only the redshift file is in the sample.
+3. **The pilot's own numbers needed triage.** Three of its ten "doc bugs" were harness mistakes and one of its two "harness artifacts" was a doc bug. This is the same lesson as before, applied to ourselves: classify before counting.
 
 ## 4. The stack exists, with three constraints to plan around
 

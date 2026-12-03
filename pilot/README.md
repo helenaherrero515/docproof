@@ -40,7 +40,12 @@ One change from the raw output: the throwaway home directory path in two error m
 
 ## Known limits, fixed in the port
 
-- The regex RST parser merged two adjacent blocks in `ec2/create-fleet.rst`.
 - Pipelines are split on `" | "`, so a pipe written without spaces (`loa.loaContent|base64`) was passed to the CLI.
+- Redirects are split on `" > "` even inside a quoted string, which broke the quotes of an SQL query in `athena/create-named-query.rst`.
+- `$` and backticks inside single quotes were treated as shell features and the command skipped; `$5000` inside double quotes was not.
+- Blocks labeled `(Windows)::` with `^` continuations were run as bash and reported as doc bugs.
+- A failed fetch of an `https://` parameter value was counted as accepted, because the message mentions the endpoint URL.
 - "Blob values must be a path to a file" is labeled `rejected_malformed_value`; it means a missing fixture.
-- Commands with shell variables or substitutions are skipped, not run.
+- The RST parser ended a block only at column 0, so prose indented inside a list item could be merged into a command. (The merged block in `ec2/create-fleet.rst` is not this: the source file itself lost a line break.)
+
+The effect of these on the 800 results is listed in the research doc under "Corrections from the port".

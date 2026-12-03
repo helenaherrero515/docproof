@@ -53,7 +53,7 @@ Three tests, tried in order:
 
 ## Regression tests
 
-The 21 commands the pilot rejected are golden cases in [`tests/golden/pilot_rejected.jsonl`](../tests/golden/pilot_rejected.jsonl), including the 2 harness artifacts, so a parser change that brings back a false alarm fails CI.
+The 21 commands the pilot rejected are golden cases in [`tests/golden/pilot_rejected.jsonl`](../tests/golden/pilot_rejected.jsonl), including the 4 harness mistakes, so a parser change that brings back a false alarm fails CI. The tests also pin every row where the port's parsing or classification differs from the pilot's, with the reason.
 
 ## Cost of a full evaluation
 

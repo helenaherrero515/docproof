@@ -36,14 +36,23 @@ The same record lives in [`tests/golden/omics_create_share.record.json`](../test
 
 | Section | Written by | Fields |
 | --- | --- | --- |
-| `id`, `source`, `target`, `kind`, `code`, `language` | `ingest` | `id` is `<file>#<index of the block in the file>`. `target` is a pinned tool version such as `awscli==1.46.3` |
+| `id`, `source`, `kind`, `code`, `language` | `ingest` | See "Ids and code" below |
+| `target` | the CLI | A pinned tool version such as `awscli==1.46.3`, from `--target` |
 | `facts` | `extract` | `placeholders`, `files`, `output_keys`, plus prerequisites and env vars as they are added |
-| `run` | `sandbox` | `level` reached, `outcome`, `error`, and later exit code, duration and warnings |
-| `triage` | `triage` | `class`, `classify_score` (SIE Classify), `decide_p` (SIE Decide) |
+| `run` | `sandbox` | `level` of the check that produced the outcome, `outcome`, `error` (the last 2,000 characters of stderr), `returncode`, `duration` in seconds |
+| `triage` | `triage` | `class`, `rule` (the id of the deterministic rule that decided it, when one did), `classify_score` (SIE Classify), `decide_p` (SIE Decide) |
 | `evidence` | `retrieve` | The top chunks handed to the repair agent |
 | `fix` | `agent`, then `verify` | `code`, `level` verified, `request` (the botocore request line), `output_keys`, `intent_p` (SIE Decide), `approved_by` |
 
-A stage only writes its own section. A missing section means the stage has not run or did not apply (a snippet that passes V1 has no `triage`, `evidence` or `fix`).
+A stage only writes its own section. A missing section means the stage has not run or did not apply (a snippet that passes V1 has no `triage`, `evidence` or `fix`). A failed run with no `triage` section is undecided: no rule was certain, and it waits for model triage.
+
+### Ids and code
+
+- A `command` block's id is `<file>#<n>`, where n is its 0-based index among the command blocks of that file. This matches the `idx` in `pilot/v1_sample.jsonl`. Other kinds use `<file>#<kind><n>`, counting within the kind, for example `omics/create-share.rst#output0`.
+- `file` is a POSIX-style path relative to the scanned root.
+- `source.line` is the 1-based line of the block's first line of code.
+- `code` is the block as written in the doc: dedented, with line breaks and continuations kept. Nothing is normalized at ingest, so a later fix can be a minimal diff. `docproof.extract.shell.normalize` joins continuations when a command is parsed.
+- `language` for an RST command block is `bash`, or `cmd` when a line ends in `^` (a Windows continuation).
 
 ### Enumerations
 
@@ -65,6 +74,18 @@ A stage only writes its own section. A missing section means the stage has not r
 **`run.outcome`** is a free string because each level and tool has its own outcomes. The V1 AWS CLI outcomes inherited from the pilot are:
 
 `accepted_by_cli`, `rejected_unknown_option`, `rejected_unknown_command`, `rejected_param_validation`, `rejected_missing_required`, `rejected_binary_format`, `rejected_malformed_value`, `rejected_argument_syntax`, `needs_local_file`, `exit_zero_no_network`, `timeout`, `other`, `skipped_shell_features`, `skipped_unparseable_quotes`, `skipped_not_aws`.
+
+Three were added in the port:
+
+| Outcome | Meaning |
+| --- | --- |
+| `rejected_url_param_fetch` | CLI v1 tried to fetch a parameter value that starts with `http://` or `https://`. The pilot counted this as accepted |
+| `skipped_windows_shell` | The block is a Windows `cmd` or PowerShell example. It is not run through the POSIX parser |
+| `sandbox_error` | The container never ran the command (Docker failure, tool missing from the image). It says nothing about the doc: report it as "can't verify" |
+
+`accepted_by_cli` and `exit_zero_no_network` are the passing outcomes. Classification reads the last 600 characters of stderr, as the pilot did.
+
+The V0 syntax check returns `parses`, `syntax_error`, `not_checked` (no parser for that language) or a `skipped_*` outcome. For bash it never returns `syntax_error`: the shell parser also fails on valid input, so its failure proves nothing.
 
 An outcome is what the tool said; a class is what it means. The mapping is not one to one (see the table in [RESEARCH.md](RESEARCH.md#raw-harness-labels-versus-hand-triage)), which is why triage exists.
 

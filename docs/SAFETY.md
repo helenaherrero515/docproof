@@ -62,8 +62,13 @@ One container per run (SR-4):
 - Networking off for V0 and V1; a private network that holds only the emulator for V2.
 - Dummy credentials only: `AWS_ACCESS_KEY_ID=AKIAEXAMPLE`, `AWS_SECRET_ACCESS_KEY=example`, region `us-east-1`, `AWS_EC2_METADATA_DISABLED=true`, `AWS_MAX_ATTEMPTS=1`.
 - Commands run as argument lists, never through a shell, in a throwaway working directory.
-- The docs mount is read-only.
-- CPU and memory limits, 20-second timeout.
+- Nothing is mounted from the host and no host environment is passed in. The root filesystem is read-only; `/work`, `/tmp` and the home directory are small `noexec` tmpfs mounts.
+- All capabilities dropped, `no-new-privileges`, a process limit, no swap, CPU and memory limits.
+- 20-second timeout, which includes container start. On timeout the container itself is killed and removed.
+- Output is capped at 1 MB per stream.
+- The image is never pulled at run time (`--pull never`), and a named network other than `none` must be a Docker internal network.
+
+These are implemented in `docproof/sandbox/runner.py`, the only module that executes snippet code. A run where the container never executed the command is reported as `sandbox_error`, never as a result about the doc.
 
 ## Injection screen
 

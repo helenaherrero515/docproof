@@ -11,22 +11,25 @@ DocProof is a Track 2 (Agentic Engineering) entry for the Superlinked x GeekRoom
 
 ## Status
 
-**Scaffold.** The repository holds the design docs, the package layout, the snippet schema, the safety policy, the pilot scripts with their raw results and the golden regression cases. The pipeline itself is not implemented yet; `docproof scan`, `fix`, `eval` and `label` exit with "not implemented yet". Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+**The scan works; repair does not exist yet.** `docproof scan` ingests RST and Markdown, runs every AWS CLI command at V1 in a locked-down Docker container and triages the failures with deterministic rules. Model triage, retrieval, the repair agent, verification, reports and the evaluation harness are not built: `docproof fix`, `eval` and `label` exit with "not implemented yet", and nothing calls SIE or Claude yet. Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Why
 
-Docs rot quietly. A pilot on AWS's own CLI docs ran a random sample of 800 of the 7,049 example commands through the CLI with networking cut off:
+Docs rot quietly. `docproof scan` ran a random sample of 800 of the 7,049 example commands in AWS's own CLI docs through the CLI with networking off:
 
 | Result | Commands |
 | --- | --- |
-| Accepted by the CLI | 720 |
-| Real doc bugs the CLI rejects | 10 |
+| Accepted by the CLI | 722 |
 | Needs a local file (not a doc bug) | 59 |
+| Real doc bugs the CLI rejects | 8 |
 | Placeholder fails the schema | 5 |
-| Harness artifacts | 2 |
-| Skipped (shell variables or substitutions) | 4 |
+| Skipped: Windows examples | 3 |
+| Skipped: needs a real shell | 2 |
+| Rejected, cause not yet decided | 1 |
 
-That puts the whole set at roughly 90 broken commands (95% confidence interval: 48 to 161). It also shows that seven of every eight failures are not doc bugs, so triage comes before repair. The scripts and raw results are in [`pilot/`](pilot/README.md); the full write-up is in [docs/RESEARCH.md](docs/RESEARCH.md).
+That puts the whole set at roughly 70 broken commands (95% confidence interval: 36 to 138). It also shows that eight of every nine failures are not doc bugs, so triage comes before repair. The rules settle 65 of the 73 failures on their own: 64 that are not doc bugs and 1 that is. The other 7 doc bugs are among the 8 failures the rules leave for model triage, and were confirmed by hand.
+
+The sample and the first run come from a pilot whose scripts and raw results are in [`pilot/`](pilot/README.md). Rerunning it through `docproof scan` corrected the pilot's count from 10 doc bugs to 8; the write-up is in [docs/RESEARCH.md](docs/RESEARCH.md).
 
 ## How it works
 
@@ -70,10 +73,13 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 pytest
-docproof --help
+docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .
+docproof scan path/to/docs --target awscli==1.46.3 --out scan.jsonl
 ```
 
-Optional extras: `agent` (Claude Agent SDK), `sie` (SIE SDK), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys.
+`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
+
+Optional extras: `agent` (Claude Agent SDK), `sie` (SIE SDK, needs Python 3.12), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys.
 
 ## Layout
 

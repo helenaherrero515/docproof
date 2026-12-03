@@ -6,7 +6,22 @@ What to build is in [PRD.md](PRD.md); how it fits together is in [ARCHITECTURE.m
 
 ## Current state
 
-**Scaffold only.** The repository has the package layout, the snippet schema, `policy.yaml`, the sandbox Dockerfile, the pilot scripts with their raw results, the golden cases and CI. Every module under `docproof/` is a stub with a docstring that states its job. The four CLI commands exist and exit with "not implemented yet".
+**Day 1 is built, except the SIE smoke tests.** `docproof scan` works end to end: RST and Markdown ingest, shell parsing, V1 runs in the Docker sandbox, and rule-based triage.
+
+- **Exit check, first half: passed.** On the pilot's 800-command sample, `docproof scan` reproduces 791 of the 800 pilot outcomes. The other 9 differ for reasons checked against the source files and recorded in [RESEARCH.md](RESEARCH.md#corrections-from-the-port-dec-3). The run took 400 s at 8 workers.
+- **Exit check, second half: open.** No SIE call has been made, because there is no SIE key yet.
+- **Still stubs:** `fix`, `eval` and `label`; notebook and PDF ingest; fixtures; Moto; everything from triage's model layer onward.
+
+To reproduce the exit check:
+
+```bash
+git clone --filter=blob:none --no-checkout https://github.com/aws/aws-cli corpora/aws-cli
+git -C corpora/aws-cli sparse-checkout set awscli/examples
+git -C corpora/aws-cli checkout f3362d8
+docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .
+docproof scan corpora/aws-cli/awscli/examples --target awscli==1.46.3 \
+    --sample-from pilot/v1_sample.jsonl --out scan.jsonl
+```
 
 Update this section whenever a day's exit check passes.
 
@@ -30,14 +45,15 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [x] Repo skeleton: package layout, schema, `policy.yaml`, CI
 - [x] Golden cases from the 21 pilot rejections, with expected classes
 - [ ] SIE account with a US-region key; Anthropic credits
-- [ ] Build the sandbox image and confirm `--network none` runs (`docker/sandbox.Dockerfile`)
-- [ ] `ingest/rst.py` and `ingest/markdown.py`: every code block in the inventory with file, line and language (FR-1)
-- [ ] `extract/shell.py`: bashlex parsing, replacing the pilot's regex (removes the 2 harness artifacts)
-- [ ] `sandbox/runner.py` and `sandbox/levels.py`: V0 and V1, ported from `pilot/run_examples.py` (FR-4)
-- [ ] `triage/rules.py`: first rules, including "Blob values must be a path to a file" means `needs_fixture`
-- [ ] `docproof scan` end to end on the pinned 800-command sample
-- [ ] Smoke-test every SIE call; record which models are on Serverless in [DECISIONS.md](DECISIONS.md)
-- [ ] Confirm the Agent SDK surface: `create_sdk_mcp_server`, `HookMatcher(on_failure="block")`
+- [x] Build the sandbox image and confirm `--network none` runs (`docker/sandbox.Dockerfile`)
+- [x] `ingest/rst.py` and `ingest/markdown.py`: every code block in the inventory with file, line and language (FR-1). Matches the pilot's 7,049 commands in all 5,850 files
+- [x] `extract/shell.py`: bashlex parsing, replacing the pilot's regex
+- [x] `sandbox/runner.py` and `sandbox/levels.py`: V0 and V1, ported from `pilot/run_examples.py` (FR-4)
+- [x] `triage/rules.py`: four rules; they settle 65 of the sample's 73 failures and leave 8 undecided
+- [x] `docproof scan` end to end on the pinned 800-command sample
+- [ ] Smoke-test every SIE call; record which models are on Serverless in [DECISIONS.md](DECISIONS.md). Needs an SIE key and a Python 3.12 environment (`sie-sdk` requires 3.12)
+- [x] Confirm the Agent SDK surface: `create_sdk_mcp_server`, `tool` and `HookMatcher(on_failure=...)` exist in 0.2.189. Behavior under a raising hook still needs an API key
+- [ ] Notebook ingest (cut line: waits)
 
 ### Day 2, Fri Dec 4: triage, retrieval, repair, safety
 
