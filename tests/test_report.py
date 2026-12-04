@@ -711,6 +711,8 @@ def test_the_command_writes_both_files_and_prints_the_totals(tmp_path, monkeypat
     )
     printed = capsys.readouterr().out
     assert "awaiting_approval" in printed and "no audit log at" in printed
+    page = (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
+    assert page.startswith("<!DOCTYPE html>") and "report.html" in printed
 
     (tmp_path / "audit").mkdir()
     line = {"time": "t", "tool": "push_branch", "decision": "deny", "rule": "deny.destination"}

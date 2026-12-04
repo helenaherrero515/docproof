@@ -475,14 +475,35 @@ def with_sie(monkeypatch, decide):
     import docproof.sie
 
     class FakeSIE:
+        """Guard says safe, Decide answers as told, and retrieval ranks the operation a
+        text names first: every chunk and query is a vector of operation-name counts."""
+
+        calls: list = []
+
         def guard(self, text):
             return {"verdict": "safe", "categories": []}
 
         def decide(self, question, context):
             return decide(question, context)
 
+        def encode(self, texts, *, is_query=False):
+            FakeSIE.calls.append("encode")
+            names = ("create-widget", "delete-widget", "list-widgets")
+            return [[float(text.count(name)) for name in names] + [1.0] for text in texts]
+
+        def encode_sparse(self, texts, *, is_query=False):
+            FakeSIE.calls.append("encode_sparse")
+            return [{0: 1.0} for _ in texts]
+
+        def rerank(self, query, documents, *, instruction=None):
+            FakeSIE.calls.append("rerank")
+            scores = [(i, 0.9 if " create-widget " in d else 0.1) for i, d in enumerate(documents)]
+            return sorted(scores, key=lambda pair: -pair[1])
+
+    FakeSIE.calls = []
     monkeypatch.setenv("SIE_API_KEY", "test-key")
     monkeypatch.setattr(docproof.sie, "SIE", FakeSIE)
+    return FakeSIE
 
 
 def test_a_fix_that_may_not_match_the_prose_goes_to_a_person(
@@ -504,6 +525,29 @@ def test_a_fix_that_may_not_match_the_prose_goes_to_a_person(
     from docproof.report.json_report import status_of
 
     assert status_of(record).status == "needs_person"
+
+
+def test_with_sie_the_evidence_comes_from_the_index_and_the_reranker(
+    workspace, sessions, monkeypatch, capsys
+):
+    fake = with_sie(monkeypatch, lambda question, context: 0.93)
+    monkeypatch.setattr("docproof.retrieve.index.default_cache", lambda target: workspace / "index")
+    assert fix() == 0
+    (call,) = sessions
+    assert call["evidence"][0].startswith("widgets create-widget (CreateWidget) input:")
+    assert {"encode", "encode_sparse", "rerank"} <= set(fake.calls)
+    assert list((workspace / "index").glob("*.json"))  # the vectors were kept for next time
+    assert call["search"]("widget name option")  # the agent's search goes through SIE too
+    printed = capsys.readouterr().out
+    assert "[evidence: sie]" in printed
+    assert "evidence for awscli==1.46.3:" in printed
+
+
+def test_without_sie_the_evidence_comes_from_the_service_models(workspace, sessions, capsys):
+    assert fix() == 0
+    (call,) = sessions
+    assert call["evidence"][0].startswith("widgets create-widget (CreateWidget) input:")
+    assert "[evidence: models]" in capsys.readouterr().out
 
 
 def test_a_fix_that_matches_the_prose_keeps_its_score(workspace, sessions, monkeypatch):

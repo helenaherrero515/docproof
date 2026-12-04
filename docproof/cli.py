@@ -487,6 +487,8 @@ def fix(args: argparse.Namespace) -> int:
     from docproof.agent.policy import Policy, PolicyError
     from docproof.agent.repair import repair
     from docproof.extract.screen import log_withheld, screen_record
+    from docproof.retrieve import index as retrieval
+    from docproof.retrieve import rerank
     from docproof.verify import intent
     from docproof.verify.rerun import guarded, rerun
 
@@ -542,6 +544,7 @@ def fix(args: argparse.Namespace) -> int:
         )
     audit = AuditLog(policy.audit_log)
     statuses: Counter = Counter()
+    indexes: dict = {}  # target -> the SIE index over its service models
     for record in chosen:
         conversion = record.get("conversion") or {}
         if conversion.get("confidence") == "low":
@@ -570,10 +573,22 @@ def fix(args: argparse.Namespace) -> int:
         models = _service_models(args, record["target"])
         argv = shell.parse(record["code"]).argv or ()
         service = aws.inspect_command(models, argv)["service"] if models else None
-        evidence = aws.evidence_for(models, argv) if models else []
+        if sie is not None and models is not None:
+            index = indexes.get(record["target"])
+            if index is None:
+                index = indexes[record["target"]] = retrieval.for_models(
+                    sie, models, record["target"]
+                )
+            error = (record.get("run") or {}).get("error")
+            evidence = rerank.evidence(index, sie, models, argv, error)
+            evidence_from = index.stats.source
+            search = rerank.searcher(index, sie, service, models=models)
+        else:
+            evidence = aws.evidence_for(models, argv) if models else []
+            evidence_from = "models"
 
-        def search(query: str, models=models, service=service) -> list[str]:
-            return aws.search(models, service, query) if models and service else []
+            def search(query: str, models=models, service=service) -> list[str]:
+                return aws.search(models, service, query) if models and service else []
 
         result = asyncio.run(
             repair(
@@ -623,8 +638,14 @@ def fix(args: argparse.Namespace) -> int:
                     else:
                         note += f", intent_p {intent_p:.2f}"
         statuses[status] += 1
-        print(f"  {record['id']}: {status} ({note})")
+        print(f"  {record['id']}: {status} ({note}) [evidence: {evidence_from}]")
     _write_records(args.out, records)
+    for target, index in indexes.items():
+        stats = index.stats
+        print(
+            f"evidence for {target}: {stats.calls} SIE calls, answers by source "
+            f"{dict(sorted(stats.answers.items()))}, {stats.widened} widened"
+        )
     print(
         f"fixed {statuses['fixed']}, fixed but a person decides {statuses['unsure']}, "
         f"not verified {statuses['unverified']}, needs a person {statuses['needs_human']}, "
@@ -635,6 +656,7 @@ def fix(args: argparse.Namespace) -> int:
 
 
 def report(args: argparse.Namespace) -> int:
+    from docproof.report.html import write_html
     from docproof.report.json_report import write_report
 
     try:
@@ -644,12 +666,14 @@ def report(args: argparse.Namespace) -> int:
         return 1
     audit_log = args.audit if args.audit.is_file() else None
     json_path, md_path = write_report(records, args.out_dir, audit_log=audit_log)
-    totals = json.loads(json_path.read_text(encoding="utf-8"))["totals"]
+    built = json.loads(json_path.read_text(encoding="utf-8"))
+    html_path = write_html(built, args.out_dir / "report.html")
+    totals = built["totals"]
     for name, count in totals["by_status"].items():
         print(f"  {name:<28}{count:>6}")
     if audit_log is None:
         print(f"no audit log at {args.audit}, so the report has no audit section")
-    print(f"wrote {json_path} and {md_path}")
+    print(f"wrote {json_path}, {md_path} and {html_path}")
     return 0
 
 
