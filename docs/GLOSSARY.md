@@ -4,7 +4,7 @@ Terms as this project uses them.
 
 | Term | Meaning |
 | --- | --- |
-| A0, A1, A2 | Ablation arms. A0: Sonnet does everything. A1: Haiku triages, Sonnet repairs. A2: SIE triages and retrieves, Sonnet repairs |
+| A0, A1, A2 | Ablation arms. A0: Gemini 3.8 Flash does everything. A1: Gemini 3.5 Flash-Lite triages, 3.8 Flash repairs. A2: SIE triages and retrieves, 3.8 Flash repairs |
 | Abstention | The agent says "not sure" and hands the case to a person instead of proposing a fix |
 | Audit log | `audit/actions.jsonl`, one append-only line per tool call |
 | Backtest | Scoring the agent's fixes against fixes maintainers actually made |

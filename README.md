@@ -11,7 +11,7 @@ DocProof is a Track 2 (Agentic Engineering) entry for the Superlinked x GeekRoom
 
 ## Status
 
-**The scan works and the repair loop is built; no live model has been called yet.** `docproof scan` ingests RST and Markdown, runs every AWS CLI command at V1 in a locked-down Docker container, triages the failures with rules that read the AWS service models, and checks documented output against them. `docproof fix` hands each confirmed doc bug to a Claude agent that has four tools and no shell, and records a fix only when its rerun passes. The SIE client, model triage and the repair agent are tested against fakes: there are no API keys yet, so no fix has been produced by a real run. Day 3 added PDF ingest through SIE, an injection screen, a second run level against the Moto emulator (V2), AWS CLI v2 as a second target, an independent rerun and an intent check for every fix, `docproof report`, `docproof pr` (a PR to a fork after a person types "yes") and `docproof label`. Retrieval through SIE and the evaluation harness are not built; `eval` exits with "not implemented yet". Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+**Every stage and the evaluation harness are built; no live model has been called yet.** `docproof scan` ingests RST, Markdown and PDF, runs every AWS CLI command at V1 in a locked-down Docker container (and at V2 against the Moto emulator), triages the failures with rules that read the AWS service models, and checks documented output against them. `docproof fix` hands each confirmed doc bug to a Gemini agent that has four tools and no shell, with evidence from the SIE index and reranker, and records a fix only when an independent rerun passes. `docproof report` writes JSON, Markdown and a static HTML page, `docproof pr` opens a PR in a fork after a person types "yes", and `docproof eval` computes every metric with its interval, runs the ablation arms and rewrites the table below. There are no API keys yet, so SIE and Gemini are tested against fakes and no fix has been produced by a real run. Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Why
 
@@ -41,7 +41,7 @@ flowchart LR
     triage -- unsure --> human[Human queue]
 ```
 
-Small models on the Superlinked Inference Engine (SIE) handle every snippet: facts, triage, retrieval, the intent check and the injection screen. A Claude agent handles only confirmed doc bugs, with four allowlisted tools and no shell. Every fix carries the level it was verified at:
+Small models on the Superlinked Inference Engine (SIE) handle every snippet: facts, triage, retrieval, the intent check and the injection screen. A Gemini agent handles only confirmed doc bugs, with four allowlisted tools and no shell. Every fix carries the level it was verified at:
 
 | Level | What it proves |
 | --- | --- |
@@ -62,7 +62,32 @@ Mintlify Autopilot drafts doc updates when your own merged code changes. DocProo
 
 ## Results
 
-Not measured yet. `docproof eval` will rebuild every number here from pinned manifests: triage accuracy, verified fix rate, maintainer agreement, and cost per verified fix with and without SIE. The method is in [docs/EVALUATION.md](docs/EVALUATION.md).
+`docproof eval` writes this table from the scan, the hand labels, the backtest pairs and the reviews, and replaces it here with `--readme README.md`. Nothing is measured yet: the hand labels are not made and no model has run. The answer key for maintainer agreement is built: of the 1,696 example commands that differ between the AWS CLI's v1 and v2 branches and run on both, 96 fail V1 on the v1 side only, and in 91 of them the maintainers' v2 version also runs under v1. The method is in [docs/EVALUATION.md](docs/EVALUATION.md).
+
+<!-- docproof eval: start -->
+| Metric | Value (Wilson 95% interval) | n | Target |
+| --- | --- | ---: | --- |
+| Triage accuracy (class) | not measured | 0 | 85% or better |
+| Triage: doc bug yes or no | not measured | 0 |  |
+| Triage: precision of `doc_bug` | not measured | 0 |  |
+| Triage: recall of `doc_bug` | not measured | 0 |  |
+| Verified fix rate (triaged doc bugs) | not measured | 0 | 70% or better |
+| Verified fix rate (hand-labeled doc bugs) | not measured | 0 |  |
+| Maintainer agreement (fixes produced) | not measured | 0 | 60% or better |
+| Maintainer agreement (all pairs) | not measured | 0 |  |
+| False fix rate | not measured | 0 | Under 5% |
+| Abstention quality | not measured | 0 | 80% or better |
+| Dollars per verified fix | not measured | 0 | Reported per ablation arm |
+| Tokens per verified fix | not measured | 0 |  |
+| Seconds per verified fix | not measured | 0 |  |
+
+- Triage accuracy: not measured. It needs the hand-label CSV that `docproof label` writes, with ids that are in the records.
+- Verified fix rate: not measured. It needs a records file in which triage called at least one failure `doc_bug`.
+- Maintainer agreement: not measured. It needs the scored pairs of the branch-drift backtest.
+- False fix rate: not measured. It needs a review CSV (`id,kind,agree,note`) with rows of kind `fix`.
+- Abstention quality: not measured. It needs a review CSV (`id,kind,agree,note`) with rows of kind `abstention`.
+- Cost and speed: not measured. It needs a records file with `repair` sections, as `docproof fix` writes.
+<!-- docproof eval: end -->
 
 ## Getting started
 
@@ -77,7 +102,7 @@ docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .
 docproof scan path/to/docs --target awscli==1.46.3 --out scan.jsonl
 ```
 
-`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. `docproof fix scan.jsonl` then repairs what triage sent to repair; it needs the `agent` extra and `ANTHROPIC_API_KEY`, and it never pushes or opens a PR.
+`scan` writes one JSON record per code block, with the run result and triage class on each command, and prints the counts. `docproof fix scan.jsonl` then repairs what triage sent to repair; it needs the `agent` extra and `GEMINI_API_KEY`, uses SIE for evidence when `SIE_API_KEY` is set, and never pushes or opens a PR.
 
 ```bash
 docker build -f docker/moto.Dockerfile -t docproof-moto .                  # for --level V2
@@ -87,11 +112,15 @@ docproof fix scan.jsonl --docs path/to/docs --out fixes.jsonl
 docproof report fixes.jsonl --out-dir report
 docproof pr fixes.jsonl --clone path/to/fork-clone --fork you/your-fork --branch docproof/fixes
 docproof label scan.jsonl --out labels.csv
+docproof eval fixes.jsonl --labels labels.csv --readme README.md       # spends nothing
+python -m docproof.eval.backtest --manifest docproof/eval/manifests/aws-cli-drift.yaml  # about 35 min
+docproof eval scan.jsonl --labels labels.csv --pairs .docproof/eval/drift-pairs.jsonl \
+    --arms A0,A1,A2 --limit 60 --docs path/to/docs --readme README.md  # calls Gemini and SIE
 ```
 
 `pr` commits the verified fixes to a new local branch, shows the diff and pushes only after you type "yes". It needs the `gh` CLI and refuses any destination that is not the fork you named. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
 
-Optional extras: `agent` (Claude Agent SDK), `sie` (SIE SDK, needs Python 3.12), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys; `fix` and `scan --model-triage` read it.
+Optional extras: `agent` (the Gemini API client, `google-genai`), `sie` (SIE SDK, needs Python 3.12), `emulator` (Moto server). Copy `.env.example` to `.env` for API keys; `fix`, `eval`, `scan --model-triage` and PDF ingest read it.
 
 ## Layout
 

@@ -6,8 +6,8 @@ The track's rule is "do not break anything". DocProof answers it with four mecha
 
 These hold in every code path. A change that weakens one needs an entry in [DECISIONS.md](DECISIONS.md).
 
-1. **The agent has no raw shell.** Its tools are exactly the allowlisted ones. The session is started with `tools=[]`, which removes every built-in tool (`Bash`, `Write`, `Edit`, `WebFetch` and the rest); naming them in `disallowed_tools` is a second lock, and on its own it would leave them in the session.
-2. **Every guard fails closed.** A crashing hook blocks the call (`on_failure="block"`). An unknown tool is denied. A policy file that cannot be loaded stops `docproof fix` before any session starts, and a tool call whose audit line cannot be written does not run.
+1. **The agent has no raw shell.** Its tools are exactly the allowlisted ones. The model is offered four function declarations and no other kind of tool: no code execution, search, URL fetching or file tool is declared, and the SDK's automatic function calling is off. A model call returns only a request for a call; `RepairSession.call` is the one place that runs anything, and it runs only the four.
+2. **Every guard fails closed.** A policy check that crashes denies the call (rule `guard_error`). An unknown tool is denied. A policy file that cannot be loaded stops `docproof fix` before any session starts, and a tool call whose audit line cannot be written does not run.
 3. **No real credentials, ever, below V3.** Runs use dummy keys. Any attempt to add real credentials or drop the endpoint override is denied.
 4. **No network at V0 and V1; emulator only at V2.** A dead endpoint is not enough, because botocore rewrites hosts for some APIs.
 5. **Nothing is pushed without a recorded approval.** Branch pushes, PRs, V3 runs and any spend wait for a person.
@@ -30,7 +30,7 @@ The full list of agent-facing tools (SR-1):
 | `request_human` | Hand the case to a person | allow |
 | open PR, push branch | Change a shared system | ask |
 
-The repair session in v0.1 exposes four of these as MCP tools: `run_snippet`, `search_evidence`, `propose_fix` and `request_human`. The pipeline, not the agent, calls the others.
+The repair session in v0.1 offers four of these to the model as function declarations: `run_snippet`, `search_evidence`, `propose_fix` and `request_human`. The pipeline, not the agent, calls the others.
 
 ## Policy file
 
@@ -55,7 +55,9 @@ Because `propose_fix` reruns its proposal as a `run_snippet` call, a snippet tha
 
 The regex rules are a tripwire, not the protection. `tests/test_policy.py` keeps 17 known ways around them as expected failures. What keeps a run harmless is that the agent has no shell and the sandbox has no network and no real credentials.
 
-Two guards call `check`: the Agent SDK `PreToolUse` hook, before the SDK runs a tool, and each tool handler again. A fallback Messages API dispatcher must call the same function.
+One dispatcher stands between the model and the tools, `RepairSession.call`. It refuses any name but the four and any arguments that do not fit the tool, and each refusal is a `deny` line in the audit log (rules `tool_not_available` and `bad_arguments`). Each handler then calls `check`, writes the decision to the audit log and only then acts, so a handler reached by any other path is guarded the same way. `propose_fix` calls `check` a second time for its rerun, as the `run_snippet` call it is.
+
+What leaves the machine in a repair: the bug card (the snippet, the screened prose, the error and the evidence chunks) and the tool results go to the Gemini API as stateless `generateContent` requests. No request asks the API to keep anything. Google's price list says content sent on the free tier may be used to improve its products, so docs that are not public need a paid-tier key.
 
 ## Sandbox
 

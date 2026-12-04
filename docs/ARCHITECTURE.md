@@ -1,6 +1,6 @@
 # Architecture
 
-DocProof is a pipeline with one agentic step. Code and SIE models handle every snippet; a Claude agent handles only confirmed doc bugs, and each of its actions passes through the safety layer.
+DocProof is a pipeline with one agentic step. Code and SIE models handle every snippet; a Gemini agent handles only confirmed doc bugs, and each of its actions passes through the safety layer.
 
 How the stages are sequenced, gated and retried at run time is in [ORCHESTRATION.md](ORCHESTRATION.md). The record that flows between them is in [DATA_MODEL.md](DATA_MODEL.md).
 
@@ -23,7 +23,7 @@ flowchart LR
     verify --> report[8 Report and PR]
 
     subgraph safety[Safety layer]
-        policy[policy.yaml] --- guard[PreToolUse guard] --- audit[Audit log] --- approval[Approval prompt]
+        policy[policy.yaml] --- guard[Tool dispatcher] --- audit[Audit log] --- approval[Approval prompt]
     end
     repair -.every tool call.-> safety
     report -.push and PR.-> safety
@@ -38,7 +38,7 @@ Triage is the gate: with perfect triage, the pilot's 800 commands would send 10 
 | 3 Run | `docproof.sandbox` | Docker | Executes each snippet at V0, V1 and V2; captures exit code, output, warnings and duration |
 | 4 Triage | `docproof.triage` | Rules, SIE Classify and Decide | Sorts each failure into one of six classes with a score; only doc bugs go on |
 | 5 Retrieve | `docproof.retrieve` | AWS service models; SIE BGE-M3, SPLADE++, Qwen3 reranker | Returns the top 3 chunks of help text, service model or changelog for a failure |
-| 6 Repair | `docproof.agent` | Claude Sonnet 5.5 through the Agent SDK | Proposes a minimal diff, at most 3 attempts, using four allowlisted tools |
+| 6 Repair | `docproof.agent` | Gemini 3.8 Flash through the Gemini API, with function calling | Proposes a minimal diff, at most 3 attempts, using four allowlisted tools |
 | 7 Verify | `docproof.verify` | Sandbox, SIE Decide | Reruns the fix, compares output shape, checks the fix still matches the prose |
 | 8 Report | `docproof.report` | Code | JSON, Markdown and HTML reports; branch and PR in a fork after approval |
 
@@ -64,8 +64,8 @@ A free extra check at V1: compare the documented output keys with the service mo
 | Part | Choice | Notes |
 | --- | --- | --- |
 | Language | Python 3.12 target (3.11 minimum) | |
-| Repair model | `claude-sonnet-5-5`; `claude-opus-5-5` for hard cases and equivalence judging; `claude-haiku-5-5` as the A1 triage baseline | |
-| Agent runtime | Claude Agent SDK for Python, in-process MCP server, `PreToolUse` hooks with `on_failure="block"` | Fallback: plain Messages API tool loop calling the same `policy.check` |
+| Repair model | `gemini-3.8-flash`; `gemini-4-carbon` for equivalence judging; `gemini-3.5-flash-lite` as the A1 triage baseline | Set in `docproof/agent/gemini.py`; `--model` overrides the repair model |
+| Agent runtime | DocProof's own loop over the Gemini API (`google-genai`, stateless `generateContent`): four function declarations, the SDK's automatic function calling off, every call dispatched by `RepairSession.call` | No server-side tool is declared, so there is nothing the model can run by itself |
 | SIE | `sie-sdk`, `SIEClient()` reads `SIE_API_KEY`; one thin client in `docproof/sie.py` with retries, 429 backoff and caching | US-region key; local CPU image for models missing on Serverless |
 | AWS emulator | Moto server on port 5000 | LocalStack optional (needs an auth token) |
 | Sandbox | Docker, one container per run, dummy credentials | Image in `docker/sandbox.Dockerfile` |
@@ -85,7 +85,8 @@ docproof/
   sandbox/         runner.py, levels.py (V0 to V2), fixtures.py, moto.py
   triage/          rules.py, classify.py (SIE Classify and Decide)
   retrieve/        index.py (BGE-M3 and SPLADE), rerank.py, sources/aws.py
-  agent/           repair.py (Agent SDK), tools.py, policy.py, audit.py
+  agent/           gemini.py (the Gemini API), repair.py (the session loop), tools.py,
+                   policy.py, audit.py, approval.py
   verify/          rerun.py, intent.py (SIE Decide), shape.py
   report/          json_report.py, html.py, pr.py
   eval/            manifests/, label.py, backtest.py, ablate.py, metrics.py
@@ -107,9 +108,10 @@ ingest -> extract -> sandbox -> triage -> retrieve -> agent -> verify -> report
 ```
 
 - **The snippet record is the only contract between stages.** A stage reads the record, adds its own section and passes it on. No stage reaches into another stage's internals.
-- **`docproof.sie` is the only module that talks to SIE.** Everything else calls it, so retries, rate limits, caching and the Haiku fallback flag live in one place.
+- **`docproof.sie` is the only module that talks to SIE.** Everything else calls it, so retries, rate limits and caching live in one place.
+- **`docproof.agent.gemini` is the only module that imports the Gemini SDK.** The session loop and the ablation arms call it.
 - **`docproof.sandbox` is the only module that executes snippet code.** The agent reaches it through the `run_snippet` tool, never directly.
-- **`docproof.agent.policy` is the only place a tool call is allowed or denied.** Both the Agent SDK hook and any fallback dispatcher call `policy.check`.
+- **`docproof.agent.policy` is the only place a tool call is allowed or denied.** Every tool handler calls `policy.check` before it acts, and so does the rerun of a fix.
 - **The repo stores manifests, never copies of the docs.** Corpora are checked out into `corpora/`, which is gitignored.
 
 ## What gets indexed for retrieval

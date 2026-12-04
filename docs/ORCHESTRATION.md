@@ -2,7 +2,7 @@
 
 How the pieces are driven: which component acts on a snippet at each step, where the gates and thresholds are, how the repair agent loops, where a person steps in, and how the build itself is split into workstreams.
 
-SIE runs on every snippet; Claude runs only on confirmed doc bugs. That split is the core of the design, and it is where the ablation's savings come from.
+SIE runs on every snippet; Gemini runs only on confirmed doc bugs. That split is the core of the design, and it is where the ablation's savings come from.
 
 ## Run-time orchestration
 
@@ -48,7 +48,7 @@ Every state ends in the report. Nothing is dropped silently: a snippet that coul
 
 Thresholds are starting points, tuned on the 200 hand-labeled failures on Sunday, December 6.
 
-The model ids and how each is called are in the next section. Three first choices from the plan are not on SIE Serverless and were replaced: GLiClass large v3, SPLADE-v3 and laya. Until the retrieval index is built, evidence comes straight from the service models: the description of the command's own operation, then the operations of the same service that accept the options it rejected.
+The model ids and how each is called are in the next section. Three first choices from the plan are not on SIE Serverless and were replaced: GLiClass large v3, SPLADE-v3 and laya. Evidence goes through the index when `SIE_API_KEY` is set (`docproof/retrieve/index.py`, `rerank.py`). A service's operations are embedded the first time a failure in that service is seen, and the vectors are kept under `.docproof/index/<target>/`, keyed by both model ids and a hash of the chunks. A query is ranked dense and sparse, fused by reciprocal rank (k = 60), and the 20 best go to the reranker; chunks at or above 0.5 are evidence. Nothing at 0.5 widens the query once (the error signature and `aws <service> <operation>` without the snippet's options and values); nothing again is "not sure", an empty list. Without SIE, or when it fails, the service models answer alone, as before: the command's own operation, then the operations of the same service that accept the options it rejected. Each record's evidence source is printed, and `Stats` counts every SIE call.
 
 ### SIE calls
 
@@ -73,14 +73,14 @@ Each decision tries the cheapest mechanism that can settle it and escalates only
 1. **Rules.** Deterministic checks on the error text and the service model. An unknown option is matched against the operation's real parameter list before any model runs. "Blob values must be a path to a file" is a missing fixture. A rule fires only when the error leaves one reading, so what a rule decides is final: its doc bugs go to repair without a model's opinion.
 2. **SIE Classify.** One of six classes with a score.
 3. **SIE Decide.** A second opinion with a probability when the Classify score is under 0.6.
-4. **Claude.** Only for snippets that reach `repairing`.
+4. **Gemini.** Only for snippets that reach `repairing`.
 5. **A person.** For anything in the uncertain band, anything unverifiable, and every push.
 
 SIE's reranker picks between close candidates such as `--name` and `--share-name`.
 
 ### The repair agent
 
-The repair agent is one Claude Agent SDK session per doc bug (`docproof/agent/repair.py`). It sees a bug card (snippet, page prose, failure, top 3 evidence chunks) and four tools from an in-process MCP server (`docproof/agent/tools.py`):
+The repair agent is one Gemini function-calling session per doc bug (`docproof/agent/repair.py`). It sees a bug card (snippet, page prose, failure, top 3 evidence chunks) and four function declarations (`docproof/agent/tools.py`):
 
 | Tool | What it does |
 | --- | --- |
@@ -91,34 +91,35 @@ The repair agent is one Claude Agent SDK session per doc bug (`docproof/agent/re
 
 The sandbox decides whether a fix works, never the model. `propose_fix` rejects a proposal that cites no evidence chunk it was shown, that does not change the snippet, that changes the command or service, or that keeps less than 60% of the snippet's tokens (the minimal-diff rule, `MIN_SIMILARITY`). Three rejected proposals, or `request_human`, end in `needs_human`. `repair()` returns `fixed`, `needs_human` or `failed` from the state the tool handlers wrote, not from what the model said, and it never raises.
 
-The session options that make "four tools and nothing else" true were checked by hand against the CLI bundled with `claude-agent-sdk` 0.2.189, driven by a scripted local API:
+The loop is DocProof's own. A Gemini model can only ask for a function call; the loop is what runs one:
+
+1. One stateless `generateContent` request holds the system instruction, the bug card and every earlier turn. Nothing is kept on the server between requests.
+2. The model answers with one or more function calls. `RepairSession.call` refuses any name but the four and any arguments that do not fit the tool, then the handler asks `policy.check`, writes the decision to the audit log and only then acts.
+3. The results go back as function responses, and the model's own turn goes back exactly as it came, because it carries the thought signatures the API checks on the next request.
+4. The loop stops as soon as a tool has decided (`fixed` or `needs_human`), after 16 turns, or after 300 seconds.
+
+The request that makes "four tools and nothing else" true (`repair.build_config`):
 
 ```python
-ClaudeAgentOptions(
-    model="claude-sonnet-5-5",
-    system_prompt=SYSTEM_PROMPT,           # a plain string: no preset, no CLAUDE.md
-    mcp_servers={"docproof": server},      # create_sdk_mcp_server, in process
-    tools=[],                              # removes every built-in tool
-    disallowed_tools=[...],                # the built-in names again, as a second lock
-    allowed_tools=["mcp__docproof__run_snippet", "mcp__docproof__search_evidence",
-                   "mcp__docproof__propose_fix", "mcp__docproof__request_human"],
-    permission_mode="dontAsk",
-    strict_mcp_config=True,                # no MCP server from any config file
-    setting_sources=[], skills=[], plugins=[],
-    cwd=empty_dir, env={"CLAUDE_CONFIG_DIR": empty_dir, "ENABLE_TOOL_SEARCH": "false"},
-    hooks={"PreToolUse": [HookMatcher(hooks=[session.pre_tool_use], on_failure="block")]},
-)
+{
+    "system_instruction": SYSTEM_PROMPT,     # the whole task; nothing is added to it
+    "tools": [{"function_declarations": [...]}],        # the four, and no other kind of tool
+    "automatic_function_calling": {"disable": True},    # the SDK never runs anything itself
+    "tool_config": {"function_calling_config": {
+        "mode": "ANY", "allowed_function_names": ["run_snippet", "search_evidence",
+                                                  "propose_fix", "request_human"]}},
+}
 ```
 
-Three things the first sketch of this section got wrong:
+Three things about it:
 
-- **`disallowed_tools` alone leaves built-in tools in the session.** `tools=[]` is what removes them.
-- **`--bare` must not be used.** It looks like the isolation switch, but with it hooks never fire, so the guard would be skipped.
-- **The hook is not the only guard.** It calls `policy.check` and writes the audit line before the SDK runs a tool, and every handler calls `policy.check` again, so a handler reached by another path is still guarded.
+- **No server-side tool is declared.** Code execution, Google Search, URL context, file search, MCP servers and computer use are each a tool entry of their own; the request has one entry, with function declarations only.
+- **Every turn must be a call to one of the four** (`mode: ANY`). A session therefore ends in a tool's decision and never in the model saying it is done. A turn without a call ends the session as `failed`.
+- **No sampling parameter is sent.** The current models ignore `temperature`, `top_p` and `top_k`.
 
-The session authenticates with `ANTHROPIC_API_KEY` only. No live repair has run yet (no key): the loop is tested with a scripted session, and demo cases 1 and 2 are still to be run for real.
+Models and prices are in `docproof/agent/gemini.py`, the only module that imports the SDK: `gemini-3.8-flash` repairs, `gemini-3.5-flash-lite` is the cheap-triage arm of the ablation and `gemini-4-carbon` judges equivalence in the backtest. The API reports tokens, not dollars, so the cost of a session is its token counts times a price table read on December 4; a model that is not in the table costs "unknown", never zero.
 
-If the Agent SDK stops cooperating, the fallback is a plain Messages API tool loop that calls the same `policy.check` in its dispatcher; the safety story does not change.
+The session authenticates with `GEMINI_API_KEY` only. No live repair has run yet (no key). The loop is tested with a scripted model, and once through the real SDK over a scripted HTTP transport, which shows the request above on the wire, the key in a header and the thought signatures returned unchanged. Demo cases 1 and 2 are still to be run for real.
 
 ### Where a person steps in
 
@@ -134,9 +135,9 @@ Approval is a terminal prompt in v0.1.
 
 - **Scan fan-out.** V0 and V1 runs are independent and run in a worker pool, one container per run, 20-second timeout each. Target: 1,000 commands in under 5 minutes on 4 CPUs (NFR-1).
 - **Sessions.** Snippets on one page that depend on each other run in order inside one session (FR-3, P1).
-- **SIE calls.** All go through `docproof/sie.py`: retry on 429 honoring `Retry-After`, cache by input hash, fall back to the local CPU image or to Haiku 5.5 behind a flag.
+- **SIE calls.** All go through `docproof/sie.py`: retry on 429 honoring `Retry-After`, cache by input hash. The planned fallbacks, the local CPU image or Gemini 3.5 Flash-Lite behind a flag, are not built.
 - **Repair.** One agent session per doc bug, at most 3 attempts, sessions independent of each other.
-- **Fail closed.** A guard that crashes blocks the call (`on_failure="block"`). A SIE or sandbox error never promotes a snippet: it stays at the last level it actually reached.
+- **Fail closed.** A policy check that crashes denies the call (rule `guard_error`). A SIE or sandbox error never promotes a snippet: it stays at the last level it actually reached.
 
 ### CLI entry points
 
