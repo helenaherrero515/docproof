@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from docproof import __version__, sandbox
-from docproof.agent.gemini import API_KEY_ENV, REPAIR_MODEL
+from docproof.agent.gemini import API_KEY_ENV, JUDGE_MODEL, REPAIR_MODEL
 from docproof.extract import facts, shell
 from docproof.ingest import ingest_path
 from docproof.retrieve.sources import aws
@@ -25,7 +25,8 @@ COMMANDS = {
     "fix": "Repair confirmed doc bugs and verify each fix by running it again.",
     "report": "Write the JSON report and its Markdown summary for a scan or a fix run.",
     "pr": "Commit verified fixes to a branch and, once a person approves, open a PR in a fork.",
-    "eval": "Rebuild every README number from pinned manifests.",
+    "eval": "Compute every metric with its interval, run the ablation arms and update the "
+    "README table.",
     "label": "Hand-label sampled failures to build the triage answer key.",
 }
 PASSED = {"accepted_by_cli", "exit_zero_no_network"}
@@ -53,6 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
             _add_pr_arguments(sub)
         elif name == "label":
             _add_label_arguments(sub)
+        elif name == "eval":
+            _add_eval_arguments(sub)
     return parser
 
 
@@ -148,6 +151,55 @@ def _add_label_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--out", type=Path, default=Path("labels.csv"), help="the label file")
     sub.add_argument("--size", type=int, default=100, help="failures to sample (default 100)")
     sub.add_argument("--seed", type=int, default=7, help="seed for the sample (default 7)")
+
+
+def _add_eval_arguments(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("records", type=Path, help="records written by `docproof scan` or `fix`")
+    sub.add_argument("--labels", type=Path, help="hand labels from `docproof label`")
+    sub.add_argument("--reviews", type=Path, help="review CSV: id,kind,agree,note")
+    sub.add_argument(
+        "--pairs",
+        type=Path,
+        help="branch-drift pairs from `python -m docproof.eval.backtest`; their broken "
+        "sides join the ablation, and maintainer agreement is scored on them",
+    )
+    sub.add_argument(
+        "--arms",
+        default="",
+        help="ablation arms to run, comma separated (A0,A1,A2). Each one calls the Gemini "
+        "API and A2 also SIE; without this nothing is spent",
+    )
+    sub.add_argument("--limit", type=int, help="failures per arm, drawn with --seed")
+    sub.add_argument("--seed", type=int, default=7, help="seed for --limit (default 7)")
+    sub.add_argument("--docs", type=Path, help="the scanned docs, to show the agent the prose")
+    sub.add_argument(
+        "--trees",
+        type=Path,
+        default=Path(".docproof/eval/trees"),
+        help="the exported trees of the backtest, for the prose of a pair",
+    )
+    sub.add_argument("--out-dir", type=Path, default=Path("eval"), help="where results go")
+    sub.add_argument(
+        "--readme",
+        type=Path,
+        help="replace the table between the `docproof eval` markers in this file",
+    )
+    sub.add_argument("--policy", type=Path, default=Path("policy.yaml"), help="the policy file")
+    sub.add_argument("--model", default=REPAIR_MODEL, help="the Gemini model that repairs")
+    sub.add_argument("--max-attempts", type=int, default=3, help="proposals per snippet")
+    sub.add_argument("--concurrency", type=int, default=4, help="sessions at once per arm")
+    sub.add_argument(
+        "--judge-model",
+        default=JUDGE_MODEL,
+        help="the Gemini model that judges a backtest fix the canonical test did not match",
+    )
+    sub.add_argument(
+        "--no-judge",
+        action="store_true",
+        help="score the backtest with the canonical and request tests only",
+    )
+    sub.add_argument("--image", help="sandbox image (default: by target)")
+    _add_models_arguments(sub)
 
 
 def _wanted_ids(path: Path) -> set[str]:
@@ -741,18 +793,204 @@ def label(args: argparse.Namespace) -> int:
     return 0
 
 
-RUN = {"scan": scan, "fix": fix, "report": report, "pr": pull_request, "label": label}
+README_START = "<!-- docproof eval: start -->"
+README_END = "<!-- docproof eval: end -->"
+ARMS_DIR = Path(".docproof/eval/arms")  # arm records hold snippet text: never committed
+
+
+def _replace_table(readme: Path, table: str) -> bool:
+    """Put `table` between the two markers of `readme`. False when the markers are not
+    both there, once each and in order; the file is then left as it was."""
+    text = readme.read_text(encoding="utf-8")
+    start, end = text.find(README_START), text.find(README_END)
+    if start < 0 or end < start or text.count(README_START) + text.count(README_END) != 2:
+        return False
+    head = text[: start + len(README_START)]
+    with readme.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(f"{head}\n{table.rstrip()}\n{text[end:]}")
+    return True
+
+
+def _arm_inputs(args: argparse.Namespace, records: list[dict], pairs: list[dict] | None):
+    """The failures every arm gets, and the prose for each. A pair's broken side gets an
+    id of its own (`drift:<id>`), so it cannot be mistaken for a scanned snippet."""
+    from docproof.eval import ablate, backtest
+
+    chosen = ablate.failures(records)
+    if args.limit is not None and args.limit < len(chosen):
+        picked = set(random.Random(args.seed).sample(range(len(chosen)), args.limit))
+        chosen = [record for number, record in enumerate(chosen) if number in picked]
+    drift = []
+    for pair in pairs or []:
+        record = backtest.to_record(pair)
+        record["id"] = f"drift:{record['id']}"
+        drift.append(record)
+
+    def prose(record: dict) -> tuple[str, int]:
+        if record["id"].startswith("drift:"):
+            source = record["source"]
+            return _prose(args.trees / source["sha"] / "awscli" / "examples", record)
+        return _prose(args.docs, record)
+
+    return chosen + drift, prose
+
+
+def _run_arms(args, names, inputs, prose, labels, pairs) -> dict:
+    """Run the arms that can run and say why the others did not."""
+    from dataclasses import replace
+
+    from docproof.agent import gemini
+    from docproof.agent.audit import AuditLog
+    from docproof.agent.policy import Policy, PolicyError
+    from docproof.eval import ablate, backtest, judge
+    from docproof.retrieve import index as retrieval
+
+    if not os.environ.get(API_KEY_ENV, "").strip():
+        return {name: {"skipped": f"{API_KEY_ENV} is not set"} for name in names}
+    try:
+        policy = Policy.load(args.policy)
+    except PolicyError as error:
+        return {name: {"skipped": str(error)} for name in names}
+    sie = None
+    if os.environ.get("SIE_API_KEY", "").strip():
+        from docproof.sie import SIE
+
+        sie = SIE()
+    targets = sorted({record["target"] for record in inputs})
+    configs = {t: replace(policy.sandbox_config(), image=_image(args, t)) for t in targets}
+    try:
+        for config in configs.values():
+            runner.check_ready(config)
+    except runner.SandboxError as error:
+        return {name: {"skipped": f"the sandbox is not ready ({error})"} for name in names}
+    models = {t: _service_models(args, t) for t in targets}
+    indexes = {t: retrieval.for_models(sie, models[t], t) if sie and models[t] else None
+               for t in targets}  # fmt: skip
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    client = gemini.client()
+    harness = ablate.Harness(
+        client=client,
+        sie=sie,
+        policy=policy,
+        audit=AuditLog(args.out_dir / "audit.jsonl"),
+        runner=lambda target: _sandbox_runner(configs[target]),
+        models=lambda target: models.get(target),
+        index=lambda target: indexes.get(target),
+        prose=prose,
+        repair_model=args.model,
+        max_attempts=args.max_attempts,
+        concurrency=args.concurrency,
+    )
+
+    judged: dict[str, dict] = {}  # arm -> what the judge did
+
+    def score(arm_records: list[dict], arm: str):
+        fixed = {
+            record["id"].removeprefix("drift:"): record
+            for record in arm_records
+            if record["id"].startswith("drift:")
+        }
+        if args.no_judge:
+            return backtest.score_all(pairs, fixed)
+        return with_judge(fixed, arm)
+
+    async def with_judge(fixed: dict, arm: str) -> list[dict]:
+        rows, judged[arm] = await judge.score(
+            pairs, fixed, client, model=args.judge_model, concurrency=args.concurrency
+        )
+        return rows
+
+    runnable = [name for name in names if name != "A2" or sie is not None]
+    results = {name: {"skipped": "SIE_API_KEY is not set"} for name in names}
+
+    async def go():
+        try:
+            return await ablate.run_arms(
+                runnable, inputs, harness, labels=labels, score=score if pairs else None
+            )
+        finally:
+            await gemini.close(client)
+
+    ran, outputs = asyncio.run(go())
+    results.update(ran)
+    ARMS_DIR.mkdir(parents=True, exist_ok=True)
+    for name, arm_records in outputs.items():
+        _write_records(ARMS_DIR / f"{name}.jsonl", arm_records)
+    for name, done in judged.items():
+        # The judged cases quote the docs, so they stay beside the arm's records.
+        cases = ARMS_DIR / f"{name}-judged.jsonl"
+        _write_records(cases, done.pop("judged"))
+        results[name]["judge"] = {**done, "cases_file": str(cases)}
+    return {name: results[name] for name in names}
+
+
+def evaluate(args: argparse.Namespace) -> int:
+    from docproof.eval import ablate, backtest, metrics
+    from docproof.eval import label as labeling
+
+    load_env()
+    names = [name.strip().upper() for name in args.arms.split(",") if name.strip()]
+    unknown = [name for name in names if name not in ablate.ARMS]
+    if unknown:
+        print(f"docproof eval: unknown arm {', '.join(unknown)}; the arms are "
+              f"{', '.join(ablate.ARMS)}", file=sys.stderr)  # fmt: skip
+        return 1
+    try:
+        records = _read_records(args.records)
+        pairs = backtest.read_pairs(args.pairs) if args.pairs else None
+    except (OSError, ValueError) as error:
+        print(f"docproof eval: {error}", file=sys.stderr)
+        return 1
+    labels = labeling.load_labels(args.labels) if args.labels else None
+    reviews = metrics.load_reviews(args.reviews) if args.reviews else None
+    arms = None
+    if names:
+        inputs, prose = _arm_inputs(args, records, pairs)
+        print(f"running {', '.join(names)} on {len(inputs)} failures")
+        arms = _run_arms(args, names, inputs, prose, labels, pairs)
+        for name, arm in arms.items():
+            if "skipped" in arm:
+                print(f"  {name}: not run ({arm['skipped']})")
+            else:
+                repaired, sie_calls = arm["repair"], arm["sie_calls"]["total"]
+                print(
+                    f"  {name}: {repaired['verified']} verified fixes of "
+                    f"{repaired['sessions']} sessions in {arm['seconds']}s, "
+                    f"{sie_calls} SIE calls, usd {arm['usd']['total']}"
+                )
+                if "judge" in arm:
+                    done = arm["judge"]
+                    print(f"      judge {done['model']}: {done['cases']} cases, "
+                          f"{done['verdicts']}, usd {done['cost'].get('usd')}")  # fmt: skip
+    results = metrics.summarize(records, labels=labels, reviews=reviews, arms=arms)
+    paths = metrics.write_results(results, args.out_dir)
+    for name, metric in results["metrics"].items():
+        shown = "not measured" if not metric["n"] else f"{metric.get('k')} of {metric['n']}"
+        print(f"  {name:<24}{shown}")
+    print(f"wrote {paths['json']}, {paths['md']} and {paths['svg']}")
+    if args.readme:
+        table = paths["md"].read_text(encoding="utf-8")
+        if not _replace_table(args.readme, table):
+            print(f"docproof eval: {args.readme} has no `{README_START}` and "
+                  f"`{README_END}` pair; it was not changed", file=sys.stderr)  # fmt: skip
+            return 1
+        print(f"updated the table in {args.readme}")
+    return 0
+
+
+RUN = {
+    "scan": scan,
+    "fix": fix,
+    "report": report,
+    "pr": pull_request,
+    "eval": evaluate,
+    "label": label,
+}
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command in RUN:
-        return RUN[args.command](args)
-    print(
-        f"docproof {args.command}: not implemented yet, see docs/IMPLEMENTATION_PLAN.md",
-        file=sys.stderr,
-    )
-    return 2
+    return RUN[args.command](args)
 
 
 if __name__ == "__main__":

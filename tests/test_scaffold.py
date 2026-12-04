@@ -32,9 +32,8 @@ def test_cli_has_the_four_commands():
     assert set(cli.COMMANDS) == {"scan", "fix", "report", "pr", "eval", "label"}
 
 
-def test_unbuilt_cli_commands_fail_loudly(capsys):
-    assert cli.main(["eval"]) == 2
-    assert "not implemented yet" in capsys.readouterr().err
+def test_every_cli_command_runs_something():
+    assert set(cli.RUN) == set(cli.COMMANDS)
 
 
 def test_schema_is_a_valid_json_schema():
