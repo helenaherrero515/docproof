@@ -384,6 +384,19 @@ def test_maintainer_agreement_over_fixes_produced_and_over_all_pairs():
     assert result["disagreed_by_how"] == {"canonical": 0, "request": 0, "judged": 1, "unstated": 1}
 
 
+def test_an_unsure_judge_is_a_fix_that_does_not_agree_not_a_missing_fix():
+    scored = [
+        {"id": "p1", "agreed": True, "how": "canonical"},
+        {"id": "p2", "agreed": None, "how": "judged"},
+        {"id": "p3", "agreed": None, "how": None},
+    ]
+    result = maintainer_agreement(scored)
+    assert {key: result[key] for key in rate(0, 0)} == rate(1, 2)
+    assert result["of_all_pairs"] == rate(1, 3)
+    assert (result["fixes_produced"], result["no_fix"], result["judge_unsure"]) == (2, 1, 1)
+    assert result["disagreed_by_how"]["judged"] == 0  # unsure is not a judged disagreement
+
+
 def test_maintainer_agreement_counts_only_true_and_false_as_answers():
     scored = [
         {"id": "p1", "agreed": True, "how": "a method nobody defined"},

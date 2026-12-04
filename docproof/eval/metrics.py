@@ -254,17 +254,21 @@ def verified_fix_rate(records: list[dict], labels: dict | None = None) -> dict:
 def maintainer_agreement(scored: list[dict]) -> dict:
     """Share of backtest fixes equivalent to the maintainer's fix.
 
-    `scored` holds one dict per pair: `id`, `agreed` (True, False, or None when no fix was
-    produced) and `how` (which test settled it: "canonical", "request" or "judged"). The
-    headline is agreement over the fixes produced; `of_all_pairs` also counts a pair with
-    no fix as not agreed. `by_how` counts the agreed pairs per test and
-    `disagreed_by_how` the pairs a test found different."""
+    `scored` holds one dict per pair: `id`, `agreed` (True, False, or None) and `how`
+    (which test settled it: "canonical", "request" or "judged"). `agreed` None is no fix
+    produced, except with `how` "judged", where a fix was produced and the judge could not
+    tell: that is `judge_unsure`, and it counts as not agreed, so the rate never rises
+    because the judge hesitated. The headline is agreement over the fixes produced;
+    `of_all_pairs` also counts a pair with no fix as not agreed. `by_how` counts the
+    agreed pairs per test and `disagreed_by_how` the pairs a test found different."""
     agreed: Counter = Counter()
     disagreed: Counter = Counter()
-    no_fix = unreadable = 0
+    no_fix = unreadable = unsure = 0
     for pair in scored:
         answer = pair.get("agreed") if isinstance(pair, dict) else "unreadable"
-        if answer is None:
+        if answer is None and pair.get("how") == "judged":
+            unsure += 1
+        elif answer is None:
             no_fix += 1
         elif answer is True:
             agreed[_how(pair)] += 1
@@ -272,7 +276,7 @@ def maintainer_agreement(scored: list[dict]) -> dict:
             disagreed[_how(pair)] += 1
         else:
             unreadable += 1
-    yes, no = sum(agreed.values()), sum(disagreed.values())
+    yes, no = sum(agreed.values()), sum(disagreed.values()) + unsure
     headline = rate(yes, yes + no)
     return {
         **headline,
@@ -281,6 +285,7 @@ def maintainer_agreement(scored: list[dict]) -> dict:
         "pairs": yes + no + no_fix,
         "fixes_produced": yes + no,
         "no_fix": no_fix,
+        "judge_unsure": unsure,
         "unreadable": unreadable,
         "by_how": _by_how(agreed),
         "disagreed_by_how": _by_how(disagreed),
