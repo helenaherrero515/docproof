@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from docproof import __version__, sandbox
+from docproof.agent.gemini import API_KEY_ENV, REPAIR_MODEL
 from docproof.extract import facts, shell
 from docproof.ingest import ingest_path
 from docproof.retrieve.sources import aws
@@ -112,7 +113,7 @@ def _add_fix_arguments(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--id", action="append", default=[], help="repair only this snippet id")
     sub.add_argument("--docs", type=Path, help="the scanned docs, to show the agent the prose")
     sub.add_argument("--policy", type=Path, default=Path("policy.yaml"), help="the policy file")
-    sub.add_argument("--model", default="claude-sonnet-5-5", help="the repair model")
+    sub.add_argument("--model", default=REPAIR_MODEL, help="the Gemini model that repairs")
     sub.add_argument("--max-attempts", type=int, default=3, help="proposals per snippet")
     _add_sandbox_arguments(sub)
     _add_models_arguments(sub)
@@ -459,48 +460,9 @@ def _sandbox_runner(config: runner.SandboxConfig):
     return run
 
 
-def _guarded(run, policy, audit, snippet_id: str):
-    """The runner the rerun uses: every run first passes the policy as the `run_snippet`
-    call it is, and one the policy does not allow is logged and not made. The code is the
-    model's, so it gets the same check here as when the model asked to run it."""
-
-    def guarded(code: str, level: str) -> dict:
-        tool_input = {"snippet_id": snippet_id, "code": code, "level": level}
-        verdict = policy.check("run_snippet", tool_input)
-        if verdict.decision == "allow":
-            return run(code, level)
-        # Raises AuditError when the line cannot be written; the rerun reads any error
-        # from its runner as "nothing shown at this level".
-        audit.write(
-            tool="run_snippet",
-            tool_input=tool_input,
-            decision="deny",
-            reason=f"the rerun of the fix was not allowed: {verdict.reason}",
-            rule=str(verdict.rule),
-            result="blocked",
-        )
-        return {"level": level, "outcome": "blocked_by_policy", "error": str(verdict.reason)}
-
-    return guarded
-
-
 def _hand_over(record: dict, reason: str) -> None:
     """Send a snippet to a person without starting a repair session."""
     record["repair"] = {"status": "needs_human", "reason": reason, "attempts": 0, "cost": {}}
-
-
-def _log_withheld(audit, record: dict, screened) -> None:
-    """One audit line per piece the injection screen kept from the agent. Raises
-    `AuditError` when the log cannot be written; the caller then does not repair."""
-    for item in screened.withheld:
-        audit.write(
-            tool="injection_screen",
-            tool_input={"snippet_id": record["id"], "where": item.where, "text": item.text},
-            decision="deny",
-            reason=item.reason,
-            rule=f"screen.{item.rule}",
-            result=f"withheld from the repair agent ({item.where}, line {item.line})",
-        )
 
 
 def _log_unsure(audit, record: dict, intent_p: float) -> None:
@@ -524,9 +486,9 @@ def fix(args: argparse.Namespace) -> int:
     from docproof.agent.audit import AuditError, AuditLog
     from docproof.agent.policy import Policy, PolicyError
     from docproof.agent.repair import repair
-    from docproof.extract.screen import screen_record
+    from docproof.extract.screen import log_withheld, screen_record
     from docproof.verify import intent
-    from docproof.verify.rerun import rerun
+    from docproof.verify.rerun import guarded, rerun
 
     load_env()
     records = _read_records(args.scan)
@@ -546,8 +508,8 @@ def fix(args: argparse.Namespace) -> int:
     print(f"read {len(records)} records, {len(chosen)} triaged for repair")
     if not chosen:
         return 0
-    if not os.environ.get("ANTHROPIC_API_KEY", "").strip():
-        print("docproof fix: ANTHROPIC_API_KEY is not set (see .env.example)", file=sys.stderr)
+    if not os.environ.get(API_KEY_ENV, "").strip():
+        print(f"docproof fix: {API_KEY_ENV} is not set (see .env.example)", file=sys.stderr)
         return 1
     try:
         policy = Policy.load(args.policy)
@@ -591,7 +553,7 @@ def fix(args: argparse.Namespace) -> int:
         prose, first_line = _prose(args.docs, record)
         screened = screen_record(record, prose, guard=sie, first_line=first_line)
         try:
-            _log_withheld(audit, record, screened)
+            log_withheld(audit, record, screened)
         except AuditError as error:
             _hand_over(record, f"not repaired: the audit log could not be written ({error})")
             statuses["needs_human"] += 1
@@ -638,7 +600,7 @@ def fix(args: argparse.Namespace) -> int:
         if result.fix:
             record["fix"] = result.fix
             # The session's own rerun is not taken on trust: the level comes from this one.
-            checked = _guarded(run, policy, audit, record["id"])
+            checked = guarded(run, policy, audit, record["id"])
             verified = rerun(record, checked, levels=verify_levels)
             if verified["level"] in (None, "V0"):
                 # Parsing alone proves nothing about a command: no run accepted the fix.

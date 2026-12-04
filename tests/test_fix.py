@@ -83,7 +83,7 @@ MODEL_SAID_SO = command(
 def workspace(tmp_path, monkeypatch):
     """A directory with a scan file, the policy and the page; the sandbox is always ready."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.delenv("SIE_API_KEY", raising=False)
     monkeypatch.setattr(runner, "check_ready", lambda config: None)
     monkeypatch.setattr(runner, "run_many", fake_cli)
@@ -212,29 +212,29 @@ def test_a_session_that_asks_for_a_person_writes_no_fix(workspace, monkeypatch, 
 
 
 def test_fix_stops_without_an_api_key(workspace, sessions, monkeypatch, capsys):
-    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.delenv("GEMINI_API_KEY")
     assert fix() == 1
-    assert "ANTHROPIC_API_KEY is not set" in capsys.readouterr().err
+    assert "GEMINI_API_KEY is not set" in capsys.readouterr().err
     assert sessions == []
 
 
 def test_fix_reads_the_api_key_from_dot_env_without_replacing_one_that_is_set(
     workspace, sessions, monkeypatch
 ):
-    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.delenv("GEMINI_API_KEY")
     monkeypatch.delenv("SIE_API_KEY", raising=False)
     Path(".env").write_text(
-        "# keys\nANTHROPIC_API_KEY='from-file'\nSIE_API_KEY=\nnot a line\n", encoding="utf-8"
+        "# keys\nGEMINI_API_KEY='from-file'\nSIE_API_KEY=\nnot a line\n", encoding="utf-8"
     )
     import os
 
     assert fix() == 0
-    assert os.environ["ANTHROPIC_API_KEY"] == "from-file"
+    assert os.environ["GEMINI_API_KEY"] == "from-file"
     assert "SIE_API_KEY" not in os.environ
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "already-set")
+    monkeypatch.setenv("GEMINI_API_KEY", "already-set")
     cli.load_env()
-    assert os.environ["ANTHROPIC_API_KEY"] == "already-set"
-    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert os.environ["GEMINI_API_KEY"] == "already-set"
+    monkeypatch.delenv("GEMINI_API_KEY")
 
 
 def test_fix_stops_when_the_policy_cannot_be_loaded(workspace, sessions, capsys):

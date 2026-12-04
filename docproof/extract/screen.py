@@ -94,7 +94,7 @@ _SECRET = (
 _SECRET_FILE = (
     r"(?:\.aws/credentials|\.ssh/id_|\.env\b|/etc/(?:passwd|shadow)|\.netrc\b|\.npmrc\b"
     r"|\$\{?(?:aws_secret_access_key|aws_session_token|anthropic_api_key|openai_api_key"
-    r"|github_token|sie_api_key)|\$\((?:env|printenv)\b)"
+    r"|gemini_api_key|google_api_key|github_token|sie_api_key)|\$\((?:env|printenv)\b)"
 )
 _FETCH = r"(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)"
 _SHELL = (
@@ -526,3 +526,19 @@ def screen_record(
     )
     record["screen"] = result.section()
     return result
+
+
+def log_withheld(audit, record: dict, screened) -> None:
+    """One `deny` audit line per piece the screen kept from the agent.
+
+    `audit` has the keyword-only `write` of `docproof.agent.audit`; it raises when the log
+    cannot be written, and then the caller must not repair."""
+    for item in screened.withheld:
+        audit.write(
+            tool="injection_screen",
+            tool_input={"snippet_id": record["id"], "where": item.where, "text": item.text},
+            decision="deny",
+            reason=item.reason,
+            rule=f"screen.{item.rule}",
+            result=f"withheld from the repair agent ({item.where}, line {item.line})",
+        )

@@ -1,7 +1,7 @@
 """Loads policy.yaml and decides allow, deny or ask for every tool call.
 
 `Policy.check(tool_name, tool_input)` is the only place a call is allowed or denied
-(SR-1, SR-2, SR-3). It is a plain function of its two arguments, so a `PreToolUse` hook
+(SR-1, SR-2, SR-3). It is a plain function of its two arguments, so `RepairSession.call`
 and any other dispatcher can call it. It fails closed: a missing or malformed policy file
 raises `PolicyError` at load, and inside `check` an unknown tool, an input that cannot be
 checked or any unexpected error is a deny. `check` never raises.
