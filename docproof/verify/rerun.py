@@ -31,6 +31,33 @@ DEFAULT_LEVELS = ("V0", "V1", "V2")
 ERROR_CHARS = 600
 
 
+def guarded(run: Runner, policy, audit, snippet_id: str) -> Runner:
+    """The runner a rerun uses: every run first passes the policy as the `run_snippet`
+    call it is, and one the policy does not allow is logged and not made. The code is the
+    model's, so it gets the same check here as when the model asked to run it.
+
+    `policy` has `check(tool_name, tool_input)`; `audit` has the keyword-only `write` of
+    `docproof.agent.audit`. A line that cannot be written raises, and `rerun` reads any
+    error from its runner as "nothing shown at this level"."""
+
+    def checked(code: str, level: str) -> dict:
+        tool_input = {"snippet_id": snippet_id, "code": code, "level": level}
+        verdict = policy.check("run_snippet", tool_input)
+        if verdict.decision == "allow":
+            return run(code, level)
+        audit.write(
+            tool="run_snippet",
+            tool_input=tool_input,
+            decision="deny",
+            reason=f"the rerun of the fix was not allowed: {verdict.reason}",
+            rule=str(verdict.rule),
+            result="blocked",
+        )
+        return {"level": level, "outcome": "blocked_by_policy", "error": str(verdict.reason)}
+
+    return checked
+
+
 def rerun(record: dict, run: Runner, *, levels: Sequence[str] = DEFAULT_LEVELS) -> dict:
     """Rerun `record["fix"]["code"]` and write the `verify` section, in place.
 

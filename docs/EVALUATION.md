@@ -6,7 +6,7 @@ The proof rests on two measurements: a backtest against fixes that real maintain
 
 Three sources, in order of strength:
 
-1. **Branch drift (AWS CLI).** 306 of the 5,805 example files shared by the v1 and v2 branches use different options. Where one side fails V1 and the other passes, the passing side is a maintainer's fix, and the agent is scored on matching it.
+1. **Branch drift (AWS CLI).** The v1 and v2 branches share 5,805 example files, and in 1,570 of them the commands differ. Of the 1,696 command pairs that V1 can run on both sides, 96 pass on exactly one side, every time the v2 side. The passing side is a maintainer's fix, and in 91 pairs it also passes under the v1 CLI, so the agent's fix for the v1 side is scored on matching it. The pilot's count of 306 files that use different options holds only 24 of those 91 pairs (D-59). The manifest `docproof/eval/manifests/aws-cli-drift.yaml` holds the ids and counts.
 2. **Time travel (any repo with in-repo docs).** Check out the docs from 12 to 24 months ago, run them against today's tools, and compare the agent's fixes with the changes maintainers committed since.
 3. **Live rot.** The roughly 90 examples that fail today have no answer key, so they are scored on verified fix rate. A merged upstream PR is the strongest proof of all, and a stretch goal.
 
@@ -29,27 +29,39 @@ With 10 to 90 bugs per set, intervals are wide: the pilot's 10 bugs in 800 comma
 
 Three arms on identical snippets and seeds:
 
-- **A0, frontier only:** Sonnet 5.5 reads every failure plus full help text, triages and repairs.
-- **A1, cheap triage:** Haiku 5.5 triages, then Sonnet 5.5 repairs with full help text.
-- **A2, SIE:** SIE triages and retrieves, then Sonnet 5.5 repairs with reranked chunks.
+- **A0, one model for everything:** Gemini 3.8 Flash reads every failure plus full help text, triages and repairs.
+- **A1, cheap triage:** Gemini 3.5 Flash-Lite triages, then Gemini 3.8 Flash repairs with full help text.
+- **A2, SIE:** SIE triages and retrieves, then Gemini 3.8 Flash repairs with reranked chunks.
 
-Price alone is not the argument for SIE (Haiku 5.5 triage costs a cent or two for 80 calls), so each arm reports accuracy, latency and calibration as well as cost.
+Price alone is not the argument for SIE (Flash-Lite triage costs a cent or two for 80 calls), so each arm reports accuracy, latency and calibration as well as cost.
+
+How the arms are run (`docproof/eval/ablate.py`):
+
+- **Same inputs.** Every arm gets the same failures (a scan's failed commands, `--limit` drawn with a seed, plus the broken sides of the backtest pairs) with any earlier triage, repair and verification taken off.
+- **A0 and A1 triage without the rules.** The model reads the command, the error and the full reference and answers with a class and a probability that the doc is wrong, as JSON fixed by a schema; the request has no tools. A2 is the pipeline's own triage: the rules, then Classify and Decide.
+- **"Full help text" is the full reference from the service models:** the command's own operation and every operation of its service that takes the options it was refused, each described in full, on the bug card as one chunk. A2 gets at most three chunks from the index and the reranker.
+- **Same routing and the same repair.** All arms route with `triage.classify.route` and repair through the same session, policy, screen, audit log, sandbox and independent rerun as `docproof fix`.
+- **What each arm reports:** its metrics, triage calls with tokens and dollars, repair sessions by status, SIE calls for triage and for retrieval, wall time, and dollars per verified fix with triage included. SIE calls are counted, not priced. An arm that cannot run (no key, no sandbox) is listed with the reason, never left out.
 
 ## The harness
 
 1. **Corpus manifests.** A YAML file per corpus pins the repo URL, commit SHA, docs path, tool versions (for example `awscli==1.46.3`) and the sample seed. The repo stores manifests, never copies of the docs. They live in `docproof/eval/manifests/`.
 2. **Hand labels.** `docproof label` walks through 200 sampled failures and records class and doc-bug yes or no to a CSV. Budget two hours; this CSV is the triage answer key.
-3. **Branch-drift pairs.** For the 306 shared files whose options differ between branches, run both versions under their own CLI. Keep the pairs where exactly one passes V1; the passing side is the maintainer's fix.
-4. **Arms runner.** Runs A0, A1 and A2 on the same snippets and seeds. It records API token usage, SIE call counts and latency, wall time and dollars per verified fix.
-5. **Report.** Writes `eval/results.json`, a Markdown table for the README and a chart, with Wilson intervals on every rate.
+3. **Branch-drift pairs.** `python -m docproof.eval.backtest --manifest docproof/eval/manifests/aws-cli-drift.yaml` pairs the changed commands of every shared file, runs each side under its own CLI and keeps the pairs where exactly one passes V1; the passing side is the maintainer's fix, and it is run again under the broken side's CLI. The pairs, with their text, go to `.docproof/eval/drift-pairs.jsonl`; `docproof eval --pairs` reads them. The full run takes about 35 minutes with 8 workers.
+4. **Arms runner.** `docproof eval --arms A0,A1,A2` runs the arms on the same snippets and seeds. It records API token usage, SIE call counts and latency, wall time and dollars per verified fix. The arms' records go to `.docproof/eval/arms/` and their tool calls to `eval/audit.jsonl`.
+5. **Report.** `docproof eval` writes `eval/results.json`, `eval/results.md` (the README table) and `eval/results.svg`, with Wilson intervals on every rate, and with `--readme README.md` replaces the table between the `docproof eval` markers. A metric with no input says so and what it needs.
+
+Human reviews (false fix rate, abstention quality) are a CSV with the columns `id,kind,agree,note`. `kind` is `fix` or `abstention`. For a fix, `agree` is `yes` when the fix keeps what the snippet does; for an abstention, `yes` when the case really was unclear.
 
 ## When two fixes count as equivalent
 
 Three tests, tried in order:
 
 1. **Same canonical command:** service, operation, positional arguments and sorted options all match. The pilot's `canon()` function in [`pilot/classify_cmd_changes.py`](../pilot/classify_cmd_changes.py) already does this.
-2. **Same request:** with `--debug`, botocore logs the operation and its parameters before it tries to connect, even against a dead endpoint. Equal operation, path, query and body mean equal behavior (headers such as User-Agent are ignored), and the log line doubles as evidence in the PR.
-3. **Judged equivalent:** Opus 5.5 compares the two with a fixed rubric, and a person spot-checks 20% of those calls.
+2. **Same request (not built):** with `--debug`, botocore logs the operation and its parameters before it tries to connect, even against a dead endpoint. Equal operation, path, query and body mean equal behavior (headers such as User-Agent are ignored), and the log line doubles as evidence in the PR. No run records the request yet, so this test never fires.
+3. **Judged equivalent:** Gemini 4 Carbon compares the two with the fixed rubric in [`docproof/eval/judge.py`](../docproof/eval/judge.py): same operation, same options except those that only shape output, and values that differ only as example data of the same kind. Anything but a clear answer is unsure and counts as not agreed. Each judged case, with the judge's reason, goes to `.docproof/eval/arms/<arm>-judged.jsonl`, and a person spot-checks 20% of them. `--no-judge` scores with the first two tests alone.
+
+Many maintainer fixes also change account IDs, names or Regions that a minimal fix has no reason to copy, so the canonical test alone matches few of them; the 60% target depends on the judge.
 
 ## Regression tests
 
@@ -57,4 +69,4 @@ The 21 commands the pilot rejected are golden cases in [`tests/golden/pilot_reje
 
 ## Cost of a full evaluation
 
-About 60 bugs, 3 arms and up to 3 attempts is at most 540 repair sessions. At 2 to 5 cents each that is roughly $11 to $27, inside the week's budget. If Sunday runs short, the cut line is the ablation on 30 bugs instead of 60, intervals included.
+The 91 backtest pairs alone, 3 arms and up to 3 attempts are at most 819 repair sessions, before the scan's own failures; the judge adds at most 91 calls per arm. A session with Gemini 3.8 Flash at about 6,000 input and 800 output tokens costs under a cent before thinking tokens, and a judge call with Gemini 4 Carbon at about 1,000 input and 300 output tokens about a cent, also before thinking tokens, so the whole evaluation is a few dollars to the low tens, inside the week's budget. If Sunday runs short, the cut line is `--limit 30` on the scan's failures, intervals included.

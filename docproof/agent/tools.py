@@ -1,25 +1,26 @@
-"""The four tools the repair agent may call, served from an in-process MCP server:
-`run_snippet`, `search_evidence`, `propose_fix` and `request_human` (SR-1).
+"""The four tools the repair agent may call: `run_snippet`, `search_evidence`,
+`propose_fix` and `request_human` (SR-1). The model sees them as function declarations and
+asks for a call; nothing runs unless `RepairSession.call` runs it.
 
 One `RepairSession` holds everything for one doc bug: the record, the collaborators it was
 given (policy, audit log, evidence search, sandbox runner), the attempt count and the
-outcome. Its four tool handlers and its `PreToolUse` hook are methods, so several repairs
-can run at once and nothing lives at module level.
+outcome. Its dispatcher and its four tool handlers are methods, so several repairs can run
+at once and nothing lives at module level.
 
 Who decides what:
 
-- `policy.check` decides whether a call may happen. The hook asks it before the SDK runs
-  a tool, and every handler asks it again, so a handler reached by any other path is
-  still guarded. Anything but a clean "allow" blocks, and so does any error in the guard.
+- `call` is the only way a function call from the model reaches a handler. A name that is
+  not one of the four, or arguments that do not fit the tool, are refused and logged there.
+- `policy.check` decides whether a call may happen. Every handler asks it first and writes
+  the decision to the audit log before anything runs, so a handler reached by any other
+  path is still guarded. Anything but a clean "allow" blocks, and so does any error in the
+  guard or in the log.
 - The sandbox decides whether a fix works. `propose_fix` reruns the proposal at V1 and
   records a fix only when that run passed; the model's opinion is never recorded as proof.
 
-The Agent SDK is imported only in `build_server`, so the rest works without the `agent`
-extra installed."""
+No model SDK is imported here."""
 
 import asyncio
-import contextlib
-import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -31,7 +32,6 @@ from docproof.extract import shell
 Search = Callable[[str], list[str]]  # query -> evidence chunks, best first
 Runner = Callable[[str, str], dict]  # (code, level) -> a `run` section
 
-SERVER = "docproof"
 TOOLS = ("run_snippet", "search_evidence", "propose_fix", "request_human")
 
 LEVELS = ("V0", "V1", "V2", "V3")
@@ -49,24 +49,17 @@ MAX_CHUNK = 1500  # characters of one chunk shown to the model
 MIN_QUOTE = 12  # shortest quotation accepted as a citation of a chunk
 ERROR_TAIL = 600  # characters of stderr handed back to the model
 MAX_REASON = 1000
-
-
-def tool_name(short: str) -> str:
-    """The name the model and the hook see, for example `mcp__docproof__run_snippet`."""
-    return f"mcp__{SERVER}__{short}"
-
-
-ALLOWED_TOOLS = tuple(tool_name(short) for short in TOOLS)
+MAX_ARGUMENT = 20_000  # characters of one argument; a snippet is a few hundred
 
 
 def _strings(**properties: str) -> dict:
+    """The parameters of a tool: every one is a required string."""
     return {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
-            name: {"type": "string", "description": text} for name, text in properties.items()
+            name: {"type": "STRING", "description": text} for name, text in properties.items()
         },
         "required": list(properties),
-        "additionalProperties": False,
     }
 
 
@@ -107,6 +100,34 @@ SPECS = {
 _EVIDENCE_ID = re.compile(r"\[?E(\d+)\]?(?![A-Za-z0-9])")
 
 
+def declarations() -> list[dict]:
+    """The four tools as function declarations, the only thing the model is offered."""
+    return [
+        {"name": name, "description": description, "parameters": parameters}
+        for name, (description, parameters) in SPECS.items()
+    ]
+
+
+def bad_arguments(name: str, args: Any) -> str | None:
+    """Why `args` does not fit the tool, or None when it does. The declaration tells the
+    model what to send; this is what holds it to that."""
+    if not isinstance(args, dict):
+        return "the arguments are not an object"
+    wanted = SPECS[name][1]["required"]
+    missing = [key for key in wanted if key not in args]
+    if missing:
+        return f"missing: {', '.join(missing)}"
+    extra = sorted(str(key)[:40] for key in args if key not in wanted)
+    if extra:
+        return f"not a parameter of {name}: {', '.join(extra[:5])}"
+    for key in wanted:
+        if not isinstance(args[key], str):
+            return f"{key} must be text"
+        if len(args[key]) > MAX_ARGUMENT:
+            return f"{key} is longer than {MAX_ARGUMENT} characters"
+    return None
+
+
 def minimal_diff_problem(original: str, proposed: str) -> str | None:
     """Why `proposed` is not a small change to `original`, or None when it is one."""
     old, new = shell.normalize(original).split(), shell.normalize(proposed).split()
@@ -129,32 +150,32 @@ def _squash(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _key(tool: str, tool_input: Any) -> str:
-    return tool + " " + json.dumps(tool_input, sort_keys=True, default=str)
+@dataclass(frozen=True)
+class ToolResult:
+    """What one call gives back. An error result is always `{"error": <text>}`."""
+
+    payload: dict
+    error: bool = False
+
+    def response(self) -> dict:
+        """The function response the model reads: `output` for a result, `error` for a
+        refusal or a failure."""
+        if self.error:
+            return {"error": self.payload.get("error", "the call failed")}
+        return {"output": self.payload}
 
 
-def _deny(reason: str) -> dict:
-    """The `PreToolUse` hook output that blocks a call (SDK type `SyncHookJSONOutput`)."""
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": reason,
-        }
-    }
-
-
-def _result(payload: dict, *, error: bool = False) -> dict:
-    return {"content": [{"type": "text", "text": json.dumps(payload)}], "is_error": error}
+def _result(payload: dict, *, error: bool = False) -> ToolResult:
+    return ToolResult(payload, error)
 
 
 def _handler(method):
     """A tool handler never raises. An error inside it is an error result, and nothing the
     handler had not yet recorded counts."""
 
-    async def wrapped(self, args: dict) -> dict:
+    async def wrapped(self, args: dict, call_id: str | None = None) -> ToolResult:
         try:
-            return await method(self, args)
+            return await method(self, args, call_id)
         except Exception as exc:
             return _result({"error": f"tool failed: {type(exc).__name__}: {exc}"}, error=True)
 
@@ -165,7 +186,7 @@ def _handler(method):
 
 @dataclass
 class RepairSession:
-    """State, tool handlers and policy hook for the repair of one snippet.
+    """State, dispatcher and tool handlers for the repair of one snippet.
 
     `policy` has `check(tool_name, tool_input)` returning an object with `decision`,
     `reason` and `rule`; `audit` has the keyword-only `write` of `docproof.agent.audit`.
@@ -182,11 +203,44 @@ class RepairSession:
     status: str | None = None  # "fixed" or "needs_human" once the tools have decided
     fix: dict | None = None
     reason: str = ""
-    # Calls the hook has allowed and logged, waiting for their handler: key -> tool_use_ids.
-    _announced: dict[str, list[str | None]] = field(default_factory=dict)
-    _hooked: set[str | None] = field(default_factory=set)  # tool_use_ids the hook has seen
+    calls: int = 0  # function calls received from the model
 
-    # The guard
+    # The dispatcher and the guard
+
+    async def call(self, name: Any, args: Any, call_id: str | None = None) -> ToolResult:
+        """Run one function call the model asked for and return what it gets back.
+
+        This is the only way from the model to a handler, and it never raises. A name that
+        is not one of the four tools, arguments that do not fit the tool, a policy refusal
+        and a log that cannot be written all come back as an error result. `call_id` joins
+        the audit lines of one call; the model's own id is used when it sent one."""
+        self.calls += 1
+        call_id = call_id if isinstance(call_id, str) and call_id else f"call-{self.calls}"
+        try:
+            if not isinstance(name, str) or name not in TOOLS:
+                reason = "no such tool in this session"
+                return self._refuse(name, args, call_id, "tool_not_available", reason)
+            problem = bad_arguments(name, args)
+            if problem:
+                return self._refuse(
+                    name, args, call_id, "bad_arguments", f"bad arguments: {problem}"
+                )
+            return await getattr(self, name)(args, call_id)
+        except Exception as exc:
+            return _result({"error": f"tool failed: {type(exc).__name__}: {exc}"}, error=True)
+
+    def _refuse(self, name: Any, args: Any, call_id: str, rule: str, reason: str) -> ToolResult:
+        """Log a call that is refused before the policy is asked, and tell the model."""
+        self.audit.write(
+            tool=name if isinstance(name, str) else repr(name),
+            tool_input=args if isinstance(args, dict) else {"arguments": args},
+            decision="deny",
+            reason=reason,
+            rule=rule,
+            tool_use_id=call_id,
+            result="blocked",
+        )
+        return _result({"error": f"refused: {reason}"}, error=True)
 
     def _check(self, tool: str, tool_input: Any) -> tuple[str, str, str]:
         """Ask the policy. Returns (decision, reason, rule); only "allow" lets a call run."""
@@ -196,135 +250,70 @@ class RepairSession:
         except Exception as exc:
             return "deny", f"policy check failed ({type(exc).__name__}: {exc})"[:300], "guard_error"
         if decision == "ask":
-            # Approval is a later stage. Until it exists, a call that needs it does not run.
+            # No tool of the session may wait for a person: a call that needs one does not run.
             return "ask", f"approval is required and no approver is available: {reason}", rule
         if decision not in ("allow", "deny"):
             return "deny", f"unknown policy decision {decision!r}", rule
         return decision, reason, rule
 
-    async def pre_tool_use(self, input_data: Any, tool_use_id: str | None, context: Any) -> dict:
-        """The `PreToolUse` hook: every tool call of the session passes here first.
+    def _enter(self, short: str, args: dict, call_id: str | None) -> ToolResult | None:
+        """The policy check every handler starts with. Returns a refusal, or None to go on.
 
-        The decision is written to the audit log before the tool can run. Returns `{}` to
-        let the SDK's own permission rules go on (it never widens them) or a deny. Any
-        error, including a failed log write, is a deny."""
-        tool, tool_input = "", {}
-        try:
-            tool = str(input_data["tool_name"])
-            tool_input = input_data["tool_input"]
-            tool_use_id = tool_use_id or input_data.get("tool_use_id")
-            self._hooked.add(tool_use_id)
-            decision, reason, rule = self._check(tool, tool_input)
-            blocked = decision != "allow"
-            self.audit.write(
-                tool=tool,
-                tool_input=tool_input,
-                decision=decision,
-                reason=reason,
-                rule=rule,
-                tool_use_id=tool_use_id,
-                result="blocked" if blocked else None,
-            )
-            if blocked:
-                return _deny(reason)
-            self._announced.setdefault(_key(tool, tool_input), []).append(tool_use_id)
-            return {}
-        except Exception as exc:
-            reason = f"policy guard failed ({type(exc).__name__}: {exc})"[:300]
-            with contextlib.suppress(Exception):
-                self.audit.write(
-                    tool=tool,
-                    tool_input=tool_input if isinstance(tool_input, dict) else {},
-                    decision="deny",
-                    reason=reason,
-                    rule="guard_error",
-                    tool_use_id=tool_use_id,
-                    result="blocked",
-                )
-            return _deny(reason)
-
-    def log_refused(self, tool_uses: list[tuple[str, str, dict]]) -> None:
-        """Log calls the model made that never reached the hook: (tool_use_id, name, input).
-
-        A session built by `repair.build_options` has no tool but the four, and the CLI
-        refuses a call to any other name before it runs a hook. The attempt still belongs
-        in the audit log, so the session driver reports the calls it saw and this writes
-        a line for each one the hook did not."""
-        for tool_use_id, name, tool_input in tool_uses:
-            if tool_use_id in self._hooked or name in ALLOWED_TOOLS:
-                continue
-            self.audit.write(
-                tool=name,
-                tool_input=tool_input,
-                decision="deny",
-                reason="no such tool in this session: refused before the policy hook",
-                rule="tool_not_available",
-                tool_use_id=tool_use_id,
-                result="blocked",
-            )
-
-    def _enter(self, short: str, args: dict) -> tuple[str | None, dict | None]:
-        """The handler's own policy check. Returns (tool_use_id, refusal or None).
-
-        A call the hook announced is already in the log, so only its result is still to be
-        written. A call that arrives any other way gets its decision line here."""
-        tool = tool_name(short)
-        decision, reason, rule = self._check(tool, args)
-        waiting = self._announced.get(_key(tool, args))
-        announced = bool(waiting)
-        tool_use_id = waiting.pop(0) if waiting else None
+        The decision is written to the audit log before the tool does anything. A line
+        that cannot be written raises, and the handler's wrapper makes that an error
+        result: a call that cannot be logged does not run."""
+        decision, reason, rule = self._check(short, args)
         blocked = decision != "allow"
-        if blocked or not announced:
-            self.audit.write(
-                tool=tool,
-                tool_input=args,
-                decision=decision,
-                reason=reason,
-                rule=rule,
-                tool_use_id=tool_use_id,
-                result="blocked" if blocked else None,
-            )
+        self.audit.write(
+            tool=short,
+            tool_input=args,
+            decision=decision,
+            reason=reason,
+            rule=rule,
+            tool_use_id=call_id,
+            result="blocked" if blocked else None,
+        )
         if blocked:
-            return tool_use_id, _result({"error": f"blocked by policy: {reason}"}, error=True)
+            return _result({"error": f"blocked by policy: {reason}"}, error=True)
         if self.status:
-            return tool_use_id, self._leave(
+            return self._leave(
                 short,
                 args,
-                tool_use_id,
+                call_id,
                 "refused: session over",
                 {"error": f"The repair session is over ({self.status}). Stop."},
                 error=True,
             )
         if short != "search_evidence" and args.get("snippet_id") != self.record["id"]:
-            return tool_use_id, self._leave(
+            return self._leave(
                 short,
                 args,
-                tool_use_id,
+                call_id,
                 "refused: wrong snippet_id",
                 {"error": f"This session repairs only snippet_id {self.record['id']!r}."},
                 error=True,
             )
-        return tool_use_id, None
+        return None
 
     def _leave(
         self,
         short: str,
         args: dict,
-        tool_use_id: str | None,
+        call_id: str | None,
         summary: str,
         payload: dict,
         *,
         error: bool = False,
-    ) -> dict:
+    ) -> ToolResult:
         """Write the result line of a call, then build what the model gets back.
 
         Handlers change `status` and `fix` only after this returns: an outcome that could
         not be logged is not recorded."""
         self.audit.write(
-            tool=tool_name(short),
+            tool=short,
             tool_input=args,
             decision="allow",
-            tool_use_id=tool_use_id,
+            tool_use_id=call_id,
             result=summary,
         )
         return _result(payload, error=error)
@@ -366,16 +355,16 @@ class RepairSession:
     # The four tools
 
     @_handler
-    async def run_snippet(self, args: dict) -> dict:
+    async def run_snippet(self, args: dict, call_id: str | None = None) -> ToolResult:
         """Run code in the sandbox at the level asked for. Records nothing."""
-        tool_use_id, refusal = self._enter("run_snippet", args)
+        refusal = self._enter("run_snippet", args, call_id)
         if refusal:
             return refusal
         level = str(args.get("level", "")).strip().upper()
         if level not in LEVELS:
             payload = {"error": f"level must be one of {', '.join(LEVELS[:3])}"}
             return self._leave(
-                "run_snippet", args, tool_use_id, "refused: bad level", payload, error=True
+                "run_snippet", args, call_id, "refused: bad level", payload, error=True
             )
         if level not in RUNNABLE_LEVELS:
             payload = {
@@ -385,7 +374,7 @@ class RepairSession:
                 "error": f"{level} is not available in this build, so nothing was run and "
                 f"nothing is verified at {level}. The highest level available is V1.",
             }
-            return self._leave("run_snippet", args, tool_use_id, f"{level} not_available", payload)
+            return self._leave("run_snippet", args, call_id, f"{level} not_available", payload)
         run = await self._run(str(args.get("code", "")), level)
         payload = {
             "level": run.get("level", level),
@@ -394,12 +383,12 @@ class RepairSession:
             "error": str(run.get("error") or "")[-ERROR_TAIL:],
         }
         summary = f"{payload['level']} {payload['outcome']}"
-        return self._leave("run_snippet", args, tool_use_id, summary, payload)
+        return self._leave("run_snippet", args, call_id, summary, payload)
 
     @_handler
-    async def search_evidence(self, args: dict) -> dict:
+    async def search_evidence(self, args: dict, call_id: str | None = None) -> ToolResult:
         """Query the retrieval index and give each chunk an id the model can cite."""
-        tool_use_id, refusal = self._enter("search_evidence", args)
+        refusal = self._enter("search_evidence", args, call_id)
         if refusal:
             return refusal
         try:
@@ -407,7 +396,7 @@ class RepairSession:
         except Exception as exc:
             payload = {"error": f"evidence search failed: {type(exc).__name__}: {exc}"}
             summary = f"error: {type(exc).__name__}"
-            return self._leave("search_evidence", args, tool_use_id, summary, payload, error=True)
+            return self._leave("search_evidence", args, call_id, summary, payload, error=True)
         chunks = [chunk for chunk in chunks if isinstance(chunk, str) and chunk.strip()]
         results = [
             {"id": self._remember(chunk), "text": chunk[:MAX_CHUNK]}
@@ -418,17 +407,17 @@ class RepairSession:
             payload["note"] = (
                 "Nothing found. Try one wider query; if there is still nothing, call request_human."
             )
-        return self._leave("search_evidence", args, tool_use_id, f"{len(results)} chunks", payload)
+        return self._leave("search_evidence", args, call_id, f"{len(results)} chunks", payload)
 
     @_handler
-    async def propose_fix(self, args: dict) -> dict:
+    async def propose_fix(self, args: dict, call_id: str | None = None) -> ToolResult:
         """Check a proposal (evidence, minimal diff), rerun it at V1 and record it as the
         fix only if that run passed."""
-        tool_use_id, refusal = self._enter("propose_fix", args)
+        refusal = self._enter("propose_fix", args, call_id)
         if refusal:
             return refusal
         if self.attempts >= self.max_attempts:
-            return self._give_up(args, tool_use_id, "no attempts left")
+            return self._give_up(args, call_id, "no attempts left")
         self.attempts += 1
         code = str(args.get("code", ""))
         chunk = self._cited(str(args.get("evidence", "")))
@@ -443,15 +432,15 @@ class RepairSession:
         if problem is None:
             # The rerun is a sandbox run like any other, so it passes the policy as one.
             as_run = {"snippet_id": self.record["id"], "code": code, "level": VERIFY_LEVEL}
-            decision, reason, rule = self._check(tool_name("run_snippet"), as_run)
+            decision, reason, rule = self._check("run_snippet", as_run)
             if decision != "allow":
                 self.audit.write(
-                    tool=tool_name("run_snippet"),
+                    tool="run_snippet",
                     tool_input=as_run,
                     decision=decision,
                     reason=reason,
                     rule=rule,
-                    tool_use_id=tool_use_id,
+                    tool_use_id=call_id,
                     result="blocked",
                 )
                 problem = f"the policy does not allow running it: {reason}"
@@ -461,7 +450,7 @@ class RepairSession:
             if outcome == "sandbox_error":
                 # Not a verdict on the proposal. Nothing can be verified, so a person looks.
                 reason = f"can't verify: the sandbox could not run the proposal ({run['error']})"
-                return self._give_up(args, tool_use_id, reason)
+                return self._give_up(args, call_id, reason)
             if run.get("level") == VERIFY_LEVEL and outcome in PASSING:
                 fix = {
                     "code": code,
@@ -476,72 +465,58 @@ class RepairSession:
                     "accepted": True,
                     "level": VERIFY_LEVEL,
                     "outcome": outcome,
-                    "message": "Verified at V1 and recorded. The session is over: reply with "
-                    "one short sentence and stop.",
+                    "message": "Verified at V1 and recorded. The session is over.",
                 }
                 summary = f"accepted {VERIFY_LEVEL} {outcome}"
-                result = self._leave("propose_fix", args, tool_use_id, summary, payload)
+                result = self._leave("propose_fix", args, call_id, summary, payload)
                 self.status, self.fix = "fixed", fix
                 return result
             problem = f"the sandbox did not accept it at {VERIFY_LEVEL}: {outcome}"
         left = self.max_attempts - self.attempts
         if left <= 0:
             reason = f"{self.attempts} proposals rejected; the last one because {problem}"
-            return self._give_up(args, tool_use_id, reason, rejected=problem, run=run)
+            return self._give_up(args, call_id, reason, rejected=problem, run=run)
         payload = {
             "accepted": False,
             "reason": problem,
             "error": str(run.get("error") or "")[-ERROR_TAIL:],
             "attempts_left": left,
         }
-        return self._leave("propose_fix", args, tool_use_id, f"rejected: {problem}"[:200], payload)
+        return self._leave("propose_fix", args, call_id, f"rejected: {problem}"[:200], payload)
 
     def _give_up(
         self,
         args: dict,
-        tool_use_id: str | None,
+        call_id: str | None,
         reason: str,
         *,
         rejected: str | None = None,
         run: dict | None = None,
-    ) -> dict:
+    ) -> ToolResult:
         """End the session without a fix: the case goes to a person."""
         payload = {
             "accepted": False,
             "reason": rejected or reason,
             "error": str((run or {}).get("error") or "")[-ERROR_TAIL:],
             "attempts_left": 0,
-            "message": "No fix was recorded and a person will look at this. The session is "
-            "over: reply with one short sentence and stop.",
+            "message": "No fix was recorded and a person will look at this. The session is over.",
         }
         summary = f"needs_human: {reason}"[:200]
-        result = self._leave("propose_fix", args, tool_use_id, summary, payload)
+        result = self._leave("propose_fix", args, call_id, summary, payload)
         self.status, self.reason = "needs_human", reason
         return result
 
     @_handler
-    async def request_human(self, args: dict) -> dict:
+    async def request_human(self, args: dict, call_id: str | None = None) -> ToolResult:
         """End the session as `needs_human` with the model's reason."""
-        tool_use_id, refusal = self._enter("request_human", args)
+        refusal = self._enter("request_human", args, call_id)
         if refusal:
             return refusal
         reason = str(args.get("reason", "")).strip()[:MAX_REASON] or "no reason given"
         payload = {
             "recorded": True,
-            "message": "A person will look at this. The session is over: reply with one "
-            "short sentence and stop.",
+            "message": "A person will look at this. The session is over.",
         }
-        result = self._leave("request_human", args, tool_use_id, "needs_human", payload)
+        result = self._leave("request_human", args, call_id, "needs_human", payload)
         self.status, self.reason = "needs_human", reason
         return result
-
-
-def build_server(session: RepairSession):
-    """The in-process MCP server that serves the four tools of one repair session."""
-    from claude_agent_sdk import create_sdk_mcp_server, tool
-
-    tools = [
-        tool(short, description, schema)(getattr(session, short))
-        for short, (description, schema) in SPECS.items()
-    ]
-    return create_sdk_mcp_server(name=SERVER, version="0.1.0", tools=tools)

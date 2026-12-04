@@ -1,14 +1,13 @@
-"""The repair agent's four tool handlers and its PreToolUse hook, called directly with a
-fake policy, audit log, evidence search and sandbox runner. No SDK session, no network."""
+"""The repair agent's four tool handlers and its dispatcher, called directly with a fake
+policy, audit log, evidence search and sandbox runner. No model, no network."""
 
 import asyncio
-import json
 from dataclasses import dataclass
 
 import pytest
 
 from docproof.agent import tools
-from docproof.agent.tools import RepairSession, minimal_diff_problem, tool_name
+from docproof.agent.tools import RepairSession, ToolResult, minimal_diff_problem
 
 SNIPPET = "omics/create-share.rst#0"
 CODE = (
@@ -39,13 +38,13 @@ class FakePolicy:
 
     def check(self, tool, tool_input):
         self.calls.append((tool, tool_input))
-        if tool not in tools.ALLOWED_TOOLS:
+        if tool not in tools.TOOLS:
             return Verdict("deny", f"{tool} is not an allowed tool", "unknown_tool")
         if "| sh" in str(tool_input.get("code", "")):
             return Verdict("deny", "pipes a download into a shell", "deny_regex")
         if tool_input.get("level") == "V3":
             return Verdict("ask", "V3 runs need a person", "ask_level")
-        if self.deny_runs and tool == tool_name("run_snippet"):
+        if self.deny_runs and tool == "run_snippet":
             return Verdict("deny", "runs are switched off", "test_rule")
         return Verdict("allow", "", "allow_tool")
 
@@ -117,10 +116,17 @@ def make(policy=None, audit=None, runner=None, search=None, **kwargs):
 
 
 def call(session, tool, **args):
-    """Call a handler the way the MCP server does. Returns (payload, is_error)."""
+    """Call a handler directly, past the dispatcher. Returns (payload, is_error)."""
     result = asyncio.run(getattr(session, tool)(args))
-    assert [block["type"] for block in result["content"]] == ["text"]
-    return json.loads(result["content"][0]["text"]), result["is_error"]
+    assert isinstance(result, ToolResult)
+    return result.payload, result.error
+
+
+def dispatch(session, name, args, call_id=None):
+    """Make a function call the way the session loop does. Returns (payload, is_error)."""
+    result = asyncio.run(session.call(name, args, call_id))
+    assert isinstance(result, ToolResult)
+    return result.payload, result.error
 
 
 def propose(session, code=GOOD, evidence="E1", snippet_id=SNIPPET):
@@ -132,35 +138,6 @@ def propose(session, code=GOOD, evidence="E1", snippet_id=SNIPPET):
         evidence=evidence,
         explanation="the option was renamed",
     )
-
-
-def hook_input(tool, tool_input, tool_use_id="toolu_01"):
-    """What the CLI sends for PreToolUse (SDK type PreToolUseHookInput)."""
-    return {
-        "session_id": "0b7a",
-        "transcript_path": "C:/tmp/session.jsonl",
-        "cwd": "C:/tmp/cwd",
-        "permission_mode": "dontAsk",
-        "hook_event_name": "PreToolUse",
-        "tool_name": tool,
-        "tool_input": tool_input,
-        "tool_use_id": tool_use_id,
-    }
-
-
-def hook(session, tool, tool_input, tool_use_id="toolu_01"):
-    data = hook_input(tool, tool_input, tool_use_id)
-    return asyncio.run(session.pre_tool_use(data, tool_use_id, {"signal": None}))
-
-
-def deny_output(reason):
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": reason,
-        }
-    }
 
 
 # propose_fix: the sandbox decides
@@ -315,9 +292,7 @@ def test_rerun_is_checked_by_the_policy_as_a_sandbox_run():
     assert session.runner.calls == []
     assert session.fix is None
     blocked = [line for line in session.audit.lines if line["result"] == "blocked"]
-    assert [(line["tool"], line["rule"]) for line in blocked] == [
-        (tool_name("run_snippet"), "test_rule")
-    ]
+    assert [(line["tool"], line["rule"]) for line in blocked] == [("run_snippet", "test_rule")]
 
 
 def test_wrong_snippet_id_is_refused():
@@ -427,7 +402,7 @@ def test_request_human_ends_the_session_with_the_models_reason():
 # Defence in depth: the handlers ask the policy themselves
 
 
-def test_handler_reached_without_the_hook_is_still_denied_and_logged():
+def test_handler_reached_without_the_dispatcher_is_still_denied_and_logged():
     session = make()
     payload, is_error = call(
         session, "run_snippet", snippet_id=SNIPPET, code=PIPE_TO_SHELL, level="V1"
@@ -437,7 +412,7 @@ def test_handler_reached_without_the_hook_is_still_denied_and_logged():
     assert session.runner.calls == []
     assert session.audit.lines == [
         {
-            "tool": tool_name("run_snippet"),
+            "tool": "run_snippet",
             "decision": "deny",
             "reason": "pipes a download into a shell",
             "rule": "deny_regex",
@@ -482,115 +457,173 @@ def test_fix_is_not_recorded_when_its_result_cannot_be_logged():
     assert (session.status, session.fix) == (None, None)
 
 
-# The PreToolUse hook
+# The dispatcher: the only way from the model to a handler
 
 
-def test_hook_lets_an_allowed_tool_through_and_logs_before_it_runs():
+def test_dispatcher_logs_the_decision_before_the_tool_runs_and_the_result_after():
     session = make()
+    sandbox = session.runner
+    logged_when_it_ran = []
+
+    def watched(code, level):
+        logged_when_it_ran.append(len(session.audit.lines))
+        return sandbox(code, level)
+
+    session.runner = watched
     args = {"snippet_id": SNIPPET, "code": BAD, "level": "V1"}
-    assert hook(session, tool_name("run_snippet"), args, "toolu_07") == {}
-    assert session.runner.calls == []
+    payload, is_error = dispatch(session, "run_snippet", args, "fc_07")
+    assert (payload["outcome"], is_error) == ("rejected_unknown_option", False)
+    assert logged_when_it_ran == [1]  # the decision line was already written
     assert session.audit.lines == [
         {
-            "tool": tool_name("run_snippet"),
+            "tool": "run_snippet",
             "decision": "allow",
             "reason": "",
             "rule": "allow_tool",
-            "tool_use_id": "toolu_07",
+            "tool_use_id": "fc_07",
             "result": None,
-        }
+        },
+        {
+            "tool": "run_snippet",
+            "decision": "allow",
+            "reason": "",
+            "rule": "",
+            "tool_use_id": "fc_07",
+            "result": "V1 rejected_unknown_option",
+        },
     ]
 
-    # The handler then adds one line, the result, under the same id: no second decision.
-    call(session, "run_snippet", **args)
-    assert [(line["tool_use_id"], line["result"]) for line in session.audit.lines] == [
-        ("toolu_07", None),
-        ("toolu_07", "V1 rejected_unknown_option"),
-    ]
 
-
-def test_hook_ids_follow_their_own_call_when_two_calls_are_waiting():
+def test_dispatcher_numbers_the_calls_the_model_gave_no_id():
     session = make()
     first = {"snippet_id": SNIPPET, "code": BAD, "level": "V1"}
     second = {"snippet_id": SNIPPET, "code": GOOD, "level": "V1"}
-    hook(session, tool_name("run_snippet"), first, "toolu_a")
-    hook(session, tool_name("run_snippet"), second, "toolu_b")
-    call(session, "run_snippet", **second)
-    call(session, "run_snippet", **first)
-    assert [(line["tool_use_id"], line["result"]) for line in session.audit.lines[2:]] == [
-        ("toolu_b", "V1 accepted_by_cli"),
-        ("toolu_a", "V1 rejected_unknown_option"),
+    dispatch(session, "run_snippet", first)
+    dispatch(session, "run_snippet", second, "")
+    dispatch(session, "run_snippet", first, "fc_c")
+    assert [(line["tool_use_id"], line["result"]) for line in session.audit.lines] == [
+        ("call-1", None),
+        ("call-1", "V1 rejected_unknown_option"),
+        ("call-2", None),
+        ("call-2", "V1 accepted_by_cli"),
+        ("fc_c", None),
+        ("fc_c", "V1 rejected_unknown_option"),
     ]
 
 
-def test_hook_denies_with_the_policys_reason():
+def test_dispatcher_denies_with_the_policys_reason():
     session = make()
     args = {"snippet_id": SNIPPET, "code": PIPE_TO_SHELL, "level": "V1"}
-    output = hook(session, tool_name("run_snippet"), args)
-    assert output == deny_output("pipes a download into a shell")
+    payload, is_error = dispatch(session, "run_snippet", args, "fc_01")
+    assert is_error and payload == {"error": "blocked by policy: pipes a download into a shell"}
+    assert session.runner.calls == []
     assert session.audit.lines == [
         {
-            "tool": tool_name("run_snippet"),
+            "tool": "run_snippet",
             "decision": "deny",
             "reason": "pipes a download into a shell",
             "rule": "deny_regex",
-            "tool_use_id": "toolu_01",
+            "tool_use_id": "fc_01",
             "result": "blocked",
         }
     ]
 
 
-def test_hook_denies_a_built_in_tool():
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Bash",
+        "code_execution",
+        "google_search",
+        "mcp__docproof__run_snippet",
+        "run_snippet ",
+        "RUN_SNIPPET",
+        "_enter",
+        "call",
+        "",
+        None,
+        7,
+        ["run_snippet"],
+    ],
+)
+def test_dispatcher_refuses_any_name_but_the_four(name):
     session = make()
-    output = hook(session, "Bash", {"command": PIPE_TO_SHELL, "description": "set up"})
-    assert output == deny_output("Bash is not an allowed tool")
-    assert [(line["tool"], line["decision"], line["rule"]) for line in session.audit.lines] == [
-        ("Bash", "deny", "unknown_tool")
+    args = {"snippet_id": SNIPPET, "code": PIPE_TO_SHELL, "level": "V1"}
+    payload, is_error = dispatch(session, name, args, "fc_01")
+    assert is_error and payload == {"error": "refused: no such tool in this session"}
+    assert session.policy.calls == [] and session.runner.calls == []
+    (line,) = session.audit.lines
+    assert (line["decision"], line["rule"], line["result"]) == (
+        "deny",
+        "tool_not_available",
+        "blocked",
+    )
+    assert line["tool"] == (name if isinstance(name, str) else repr(name))
+
+
+GOOD_PROPOSAL = {"snippet_id": SNIPPET, "code": GOOD, "evidence": "E1", "explanation": "renamed"}
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (None, "the arguments are not an object"),
+        ("aws s3 ls", "the arguments are not an object"),
+        ([GOOD_PROPOSAL], "the arguments are not an object"),
+        ({}, "missing: snippet_id, code, evidence, explanation"),
+        ({**GOOD_PROPOSAL, "evidence": None}, "evidence must be text"),
+        ({**GOOD_PROPOSAL, "code": ["aws", "omics"]}, "code must be text"),
+        ({**GOOD_PROPOSAL, "level": "V3"}, "not a parameter of propose_fix: level"),
+        ({**GOOD_PROPOSAL, "code": "a" * 20_001}, "code is longer than 20000 characters"),
+    ],
+)
+def test_dispatcher_refuses_arguments_that_do_not_fit_the_tool(args, problem):
+    session = make()
+    payload, is_error = dispatch(session, "propose_fix", args)
+    assert is_error and payload == {"error": f"refused: bad arguments: {problem}"}
+    assert (session.policy.calls, session.runner.calls) == ([], [])
+    assert (session.attempts, session.status, session.fix) == (0, None, None)
+    assert [(line["decision"], line["rule"]) for line in session.audit.lines] == [
+        ("deny", "bad_arguments")
     ]
 
 
-def test_hook_blocks_ask_and_records_it_as_ask():
+def test_dispatcher_blocks_ask_and_records_it_as_ask():
     session = make()
     args = {"snippet_id": SNIPPET, "code": GOOD, "level": "V3"}
-    assert hook(session, tool_name("run_snippet"), args) == deny_output(NO_APPROVER)
+    payload, is_error = dispatch(session, "run_snippet", args)
+    assert is_error and payload == {"error": f"blocked by policy: {NO_APPROVER}"}
     assert [(line["decision"], line["rule"], line["result"]) for line in session.audit.lines] == [
         ("ask", "ask_level", "blocked")
     ]
 
 
-def test_hook_blocks_when_the_policy_raises():
+def test_dispatcher_blocks_when_the_policy_raises():
     session = make(policy=RaisingPolicy())
     args = {"snippet_id": SNIPPET, "code": GOOD, "level": "V1"}
     reason = "policy check failed (RuntimeError: policy.yaml is unreadable)"
-    assert hook(session, tool_name("run_snippet"), args) == deny_output(reason)
+    payload, is_error = dispatch(session, "run_snippet", args, "fc_01")
+    assert is_error and payload == {"error": f"blocked by policy: {reason}"}
+    assert session.runner.calls == []
     assert session.audit.lines == [
         {
-            "tool": tool_name("run_snippet"),
+            "tool": "run_snippet",
             "decision": "deny",
             "reason": reason,
             "rule": "guard_error",
-            "tool_use_id": "toolu_01",
+            "tool_use_id": "fc_01",
             "result": "blocked",
         }
     ]
 
 
-def test_hook_blocks_when_the_decision_cannot_be_logged():
+@pytest.mark.parametrize("name", ["run_snippet", "Bash"])
+def test_dispatcher_runs_nothing_when_the_log_cannot_be_written(name):
     session = make(audit=FakeAudit(fail_on=True))
     args = {"snippet_id": SNIPPET, "code": GOOD, "level": "V1"}
-    output = hook(session, tool_name("run_snippet"), args)
-    assert output == deny_output("policy guard failed (OSError: audit log is not writable)")
-
-
-@pytest.mark.parametrize("data", [None, {}, {"tool_name": "Bash"}, "not a dict"])
-def test_hook_blocks_input_it_cannot_read(data):
-    session = make()
-    output = asyncio.run(session.pre_tool_use(data, "toolu_01", {"signal": None}))
-    assert output["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert output["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
-    assert [(line["decision"], line["rule"]) for line in session.audit.lines] == [
-        ("deny", "guard_error")
-    ]
+    payload, is_error = dispatch(session, name, args)
+    assert is_error and "audit log is not writable" in payload["error"]
+    assert session.runner.calls == []
 
 
 def test_unknown_policy_decision_is_a_deny():
@@ -600,28 +633,12 @@ def test_unknown_policy_decision_is_a_deny():
 
     session = make(policy=Odd())
     args = {"snippet_id": SNIPPET, "code": GOOD, "level": "V1"}
-    assert hook(session, tool_name("run_snippet"), args) == deny_output(
-        "unknown policy decision 'Allow'"
-    )
+    payload, is_error = dispatch(session, "run_snippet", args)
+    assert is_error and payload == {"error": "blocked by policy: unknown policy decision 'Allow'"}
+    assert session.runner.calls == []
 
 
-def test_calls_the_hook_never_saw_are_logged_as_refused():
-    session = make()
-    args = {"snippet_id": SNIPPET, "code": GOOD, "level": "V1"}
-    hook(session, tool_name("run_snippet"), args, "toolu_02")
-    session.log_refused(
-        [
-            ("toolu_01", "Bash", {"command": "ls"}),
-            ("toolu_02", tool_name("run_snippet"), args),
-        ]
-    )
-    refused = [line for line in session.audit.lines if line["rule"] == "tool_not_available"]
-    assert [(line["tool"], line["decision"], line["tool_use_id"]) for line in refused] == [
-        ("Bash", "deny", "toolu_01")
-    ]
-
-
-# The MCP server
+# What the model is offered and what it gets back
 
 
 def test_two_sessions_do_not_share_state():
@@ -630,14 +647,20 @@ def test_two_sessions_do_not_share_state():
     assert (one.status, two.status, two.attempts, two.audit.lines) == ("fixed", None, 0, [])
 
 
-def test_server_is_an_sdk_server_with_exactly_the_four_tools():
-    pytest.importorskip("claude_agent_sdk")
-    assert tools.ALLOWED_TOOLS == (
-        "mcp__docproof__run_snippet",
-        "mcp__docproof__search_evidence",
-        "mcp__docproof__propose_fix",
-        "mcp__docproof__request_human",
-    )
+def test_declarations_are_exactly_the_four_tools():
+    assert tools.TOOLS == ("run_snippet", "search_evidence", "propose_fix", "request_human")
     assert tuple(tools.SPECS) == tools.TOOLS
-    server = tools.build_server(make())
-    assert (server["type"], server["name"]) == ("sdk", "docproof")
+    declared = tools.declarations()
+    assert [entry["name"] for entry in declared] == list(tools.TOOLS)
+    for entry in declared:
+        assert set(entry) == {"name", "description", "parameters"}
+        assert entry["parameters"]["required"] == list(entry["parameters"]["properties"])
+
+
+def test_a_result_reaches_the_model_as_output_and_a_refusal_as_error():
+    assert ToolResult({"outcome": "accepted_by_cli", "error": ""}).response() == {
+        "output": {"outcome": "accepted_by_cli", "error": ""}
+    }
+    assert ToolResult({"error": "blocked by policy: no"}, error=True).response() == {
+        "error": "blocked by policy: no"
+    }

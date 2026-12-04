@@ -47,10 +47,10 @@ The same record lives in [`tests/golden/omics_create_share.record.json`](../test
 | `shape` | `verify` | `unknown_keys`: dotted paths of documented output keys that the operation's output shape in the service model does not have, for example `Reservations[].Instances[].Foo`. Present only when a comparison ran; an empty list means the output matched |
 | `run` | `sandbox` | `level` of the check that produced the outcome, `outcome`, `error` (the last 2,000 characters of stderr), `returncode`, `duration` in seconds |
 | `v2` | `sandbox` | The run against the emulator, for a command that passed V1 and only with `--level V2`: `level` (always `V2`), `outcome`, `error`, `output` (what the command printed, up to 20,000 characters), `returncode`, `duration`. It never changes `run` |
-| `triage` | `triage` | `class`, `rule` (the id of the deterministic rule that decided it, when one did), `classify_score` (SIE Classify), `decide_p` (SIE Decide). `docproof.triage.classify.route` turns the section into the next step: repair, human or report |
+| `triage` | `triage` | `class`, `rule` (the id of the deterministic rule that decided it, when one did), `classify_score` (SIE Classify), `decide_p` (SIE Decide, or the triage model's own probability in ablation arms A0 and A1, which also set `model`). `docproof.triage.classify.route` turns the section into the next step: repair, human or report |
 | `evidence` | `retrieve` | The top chunks handed to the repair agent |
 | `screen` | `extract` | What the injection screen kept from the repair agent: `guard` (`used`, `not_used` or `unavailable`), `guard_error`, `pieces` screened, `unscreened` (pieces only the rules read), `html_comments` dropped, and `withheld`, one entry per piece with `where` (`prose`, `comment` or `code`), `line`, `rule`, `reason` and the start of the `text` |
-| `repair` | `agent` | How the repair session ended: `status` (`fixed`, `needs_human` or `failed`), `reason`, `attempts` (proposals made) and `cost` (what the SDK reported) |
+| `repair` | `agent` | How the repair session ended: `status` (`fixed`, `needs_human` or `failed`), `reason`, `attempts` (proposals made) and `cost`: `model`, `usd` (null when the model has no known price), `turns`, `input_tokens`, `output_tokens` (thinking tokens included), `thinking_tokens`, `cached_input_tokens` and `seconds` |
 | `fix` | `agent`, then `verify` | Present only when a proposal passed its rerun. `code`, `level` (set by the independent rerun, see `verify`), `evidence` (the chunk the proposal cited), `attempts`, `intent_p` (SIE Decide; null when it was not or could not be asked), `approved_by` ("<name> <UTC time>", written only by an approval); later `request` (the botocore request line) and `output_keys` |
 | `verify` | `verify` | The independent rerun of the fix: `level` (the highest level that passed, or null) and `runs`, one entry per level tried with `outcome` and `error`. `fix.level` is copied from here. A fix that passed no level is moved out of `fix` into `verify.rejected` |
 | `pr` | `report` | What happened when the fix was offered as a pull request: `status` (`opened`, `declined`, `blocked`, `push_failed` or `pr_failed`), `repo`, `branch`, `commit`, `reason`, `url`, `approver`, `time` |
@@ -112,8 +112,8 @@ An outcome is what the tool said; a class is what it means. The mapping is not o
 | Field | Content |
 | --- | --- |
 | `time` | UTC timestamp, to the millisecond |
-| `tool` | Tool name, for example `mcp__docproof__run_snippet`. Four names are not agent tools: `push_branch` and `open_pr` (the approval), `injection_screen` (a piece withheld from the agent, decision `deny`, rule `screen.<rule>`) and `verify_intent` (a fix under the intent threshold, decision `ask`, rule `verify.intent`) |
-| `tool_use_id` | The model's id for the call; ties a decision line to its result line |
+| `tool` | Tool name, for example `run_snippet`. A name the model asked for that is not a tool is logged as it was sent, with decision `deny`. Four names are not agent tools: `push_branch` and `open_pr` (the approval), `injection_screen` (a piece withheld from the agent, decision `deny`, rule `screen.<rule>`) and `verify_intent` (a fix under the intent threshold, decision `ask`, rule `verify.intent`) |
+| `tool_use_id` | The model's id for the call, or `call-<n>` when it sent none; ties a decision line to its result line |
 | `args_hash` | SHA-256 of the tool arguments. The arguments themselves are not stored |
 | `decision` | `allow`, `deny` or `ask` |
 | `rule` | Id of the policy rule that decided, for example `allow.tool` or `deny.regex.1` |

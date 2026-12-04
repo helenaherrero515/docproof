@@ -133,12 +133,12 @@ Three things follow for the design:
 
 ## 4. The stack exists, with three constraints to plan around
 
-Every piece DocProof needs is available today. Three constraints shape the build: LocalStack now needs an account, the SIE (Superlinked Inference Engine) docs that were reviewed don't show the Decide and Guard call shapes, and Claude Haiku 5.5 is cheap enough that SIE has to win on more than price.
+Every piece DocProof needs is available today. Three constraints shape the build: LocalStack now needs an account, the SIE (Superlinked Inference Engine) docs that were reviewed don't show the Decide and Guard call shapes, and the cheapest general model is cheap enough that SIE has to win on more than price. The model rows below were changed on December 4, when the build moved from Claude to Gemini (D-50 in [DECISIONS.md](DECISIONS.md)).
 
 | Part | Choice | Constraint and fallback |
 | --- | --- | --- |
-| Repair model | Claude Sonnet 5.5 (`claude-sonnet-5-5`, $2 in / $10 out per million tokens); Opus 5.5 ($4 / $20) for hard cases ([pricing](https://platform.claude.com/docs/en/about-claude/pricing.md), [models](https://platform.claude.com/docs/en/models/overview.md)) | The API has no free tier; credits start at $5 |
-| Agent runtime | [Claude Agent SDK for Python](https://code.claude.com/docs/en/agent-sdk/hooks.md): custom tools as an in-process MCP server, and `PreToolUse` hooks that return allow, deny, ask or defer | A crashing hook lets the call through unless the matcher sets `on_failure="block"` (Python SDK v0.2.177 or later). DocProof sets it on every guard |
+| Repair model | Gemini 3.8 Flash (`gemini-3.8-flash`, $0.75 in / $3.75 out per million tokens through December 31, 2026, then $1.50 / $7.50); Gemini 4 Carbon ($4 / $20) for judging equivalence ([pricing](https://aistudio.google.com/docs/pricing), [models](https://aistudio.google.com/docs/models)) | Output price includes thinking tokens. 3.8 Flash has a free tier; 4 Carbon does not |
+| Agent runtime | DocProof's own loop over the Gemini API with [function calling](https://aistudio.google.com/docs/function-calling) (`google-genai` 3.7): the model asks for a call and the loop runs it | Google recommends its newer Interactions API, which stores every exchange unless told not to; `generateContent` is called legacy but fully supported, and keeps nothing. Automatic function calling in the SDK must be switched off |
 | SIE access | [SIE Serverless](https://superlinked.com/docs/cloud/quickstart/): `pip install sie-sdk`, `SIEClient()` reads `SIE_API_KEY` | Use a US-region key (EU keys cannot run inference yet). Rate limits return 429 with `Retry-After`. Check each model against the catalog's "On Serverless" filter; run SIE's CPU image locally for any that are missing |
 | SIE models | Search: BGE-M3, SPLADE-v3, Qwen3 reranker. Structured output: GLiNER2 (schema mode). Classify: GLiClass. Decide: laya or gliner2.5-decide. Guard: Qwen3Guard or Granite Guardian. PDFs: Docling ([task table](https://raw.githubusercontent.com/superlinked/sie/main/README.md), [extract docs](https://superlinked.com/docs/extract/)) | The extract page documents GLiNER entities (with a 0 to 1 `score`), GLiNER2's `output_schema` and GLiClass `classifications`, but not Decide or Guard. Confirm those call shapes on day 1. Done from the SDK source on Dec 3, along with which models are on Serverless: see [ORCHESTRATION.md](ORCHESTRATION.md#sie-calls) |
 | AWS emulator | [Moto server](https://docs.getmoto.org/en/latest/docs/server_mode.html): `pip install moto[server]`, `moto_server`, port 5000 | [LocalStack has required an auth token since March 23, 2026](https://blog.localstack.cloud/localstack-single-image-next-steps/), and its free plan targets non-commercial use. Superlinked may reuse the repo, so Moto is the default and LocalStack is optional |
@@ -149,9 +149,9 @@ Where SIE earns its place, from the pilot numbers:
 - **Triage, not repair, is the volume.** Of 80 commands that did not pass, 70 were not doc bugs. If the LLM triages everything, it reads all 80; with SIE Classify and Decide in front, it reads only the 10 bugs plus the uncertain cases.
 - **Retrieval keeps prompts small.** Help text, changelogs and service models are large. SPLADE handles exact names like `--share-name`, and the reranker hands the LLM a few short chunks instead of a whole help page.
 - **Probabilities give the "not sure" path.** Decide returns a probability, so a fix below the threshold goes to a person instead of into a PR.
-- **Price alone is not the argument.** Haiku 5.5 costs $0.10 per million input tokens, so 80 triage calls cost a cent or two. The ablation must therefore report accuracy, latency and calibration, and test Haiku 5.5 as a triage baseline next to SIE. SIE's other advantage is that private content, such as paid eBooks, can stay on self-hosted models.
+- **Price alone is not the argument.** Gemini 3.5 Flash-Lite costs $0.30 per million input tokens, so 80 triage calls cost a cent or two. The ablation must therefore report accuracy, latency and calibration, and test Flash-Lite as a triage baseline next to SIE. SIE's other advantage is that private content, such as paid eBooks, can stay on self-hosted models.
 
-Budget for the week: the $20 SIE starter credit, roughly $10 to $30 of Claude API usage, and free Moto. A repair attempt with Sonnet 5.5 at about 6,000 input and 800 output tokens costs about 2 cents.
+Budget for the week: the $20 SIE starter credit, a few dollars of Gemini API usage, and free Moto. A repair session with Gemini 3.8 Flash at about 6,000 input and 800 output tokens costs under a cent before thinking tokens.
 
 ## 5. How to prove it works, and what could go wrong
 
@@ -160,7 +160,7 @@ The proof rests on two measurements: a backtest against fixes that real maintain
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
 | A plausible fix passes V1 but changes what the snippet does | Medium | High | Minimal-diff rule, a Decide check that the fix still matches the prose, and human approval before any PR |
-| A SIE model is not on Serverless, or a call shape differs from the docs | Medium | Medium | Smoke-test every call on day 1; local CPU image as fallback; Haiku 5.5 behind a flag |
+| A SIE model is not on Serverless, or a call shape differs from the docs | Medium | Medium | Smoke-test every call on day 1; local CPU image as fallback; Gemini 3.5 Flash-Lite behind a flag (D-50) |
 | PDF extraction breaks code (indentation, quotes, ligatures) | Medium | Medium | Prefer source Markdown; parse-check extracted code and flag low-confidence blocks; demo PDFs with clean text layers |
 | The emulator lacks an API | High | Low | Stop at V1 and say so; never label a fix above the level reached |
 | Docs contain instructions aimed at the agent | Low | High | Guard on ingested prose; no raw shell for the agent; allowlisted tools only |
@@ -179,5 +179,5 @@ The proof rests on two measurements: a backtest against fixes that real maintain
 - [pytest-examples](https://pypi.org/project/pytest-examples/), [Doc Detective](https://github.com/doc-detective/doc-detective), [Runme](https://github.com/runmedev/runme)
 - [Mintlify Autopilot docs](https://www.mintlify.com/docs/autopilot.md), [Promptless launch post](https://news.ycombinator.com/item?id=43092522)
 - [SIE README and task table](https://raw.githubusercontent.com/superlinked/sie/main/README.md), [SIE quickstart](https://superlinked.com/docs/quickstart), [SIE Serverless quickstart](https://superlinked.com/docs/cloud/quickstart/), [SIE extract docs](https://superlinked.com/docs/extract/)
-- [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing.md), [Claude models overview](https://platform.claude.com/docs/en/models/overview.md), [Agent SDK hooks](https://code.claude.com/docs/en/agent-sdk/hooks.md)
+- [Gemini API pricing](https://aistudio.google.com/docs/pricing), [Gemini models](https://aistudio.google.com/docs/models), [function calling](https://aistudio.google.com/docs/function-calling), [Interactions API](https://aistudio.google.com/docs/interactions)
 - [LocalStack single-image change](https://blog.localstack.cloud/localstack-single-image-next-steps/), [Moto server mode](https://docs.getmoto.org/en/latest/docs/server_mode.html)

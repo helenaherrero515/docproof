@@ -16,8 +16,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The repair agent. on_failure="block" on hook matchers needs 0.2.177 or later.
-agent = ["claude-agent-sdk>=0.2.177"]
+# The repair agent: the Gemini API. Checked against google-genai 3.7.0.
+agent = ["google-genai>=3.7"]
 # Superlinked Inference Engine client. Requires Python 3.12 or later.
 sie = ["sie-sdk"]
 # AWS emulator for V2 runs.

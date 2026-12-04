@@ -4,7 +4,7 @@ DocProof finds broken code in docs, fixes it, and proves each fix by running it 
 
 ## Current state
 
-Days 1 to 3 are built. `docproof scan` ingests RST, Markdown and PDF (through SIE), runs commands at V1 in the Docker sandbox and, with `--level V2`, against the Moto emulator, triages failures with rules that read the AWS service models, and checks documented output keys against them. `docproof fix` screens each page for planted instructions, runs the repair agent on records triaged to repair, reruns every fix on its own and asks SIE whether it still matches the prose. `docproof report` writes the JSON and Markdown report, `docproof pr` opens a PR in a fork after a recorded approval, and `docproof label` collects hand labels. Two targets exist: AWS CLI 1.46.3 (`docproof-sandbox`) and 2.43.2 (`docproof-sandbox-v2`). Still stubs, each with a docstring that states its job: `ingest/notebook.py`, `retrieve/index.py`, `retrieve/rerank.py`, `sandbox/fixtures.py`, `report/html.py`, `eval/backtest.py`, `eval/ablate.py`, `eval/metrics.py`; `docproof eval` exits with "not implemented yet". No live SIE or Claude call has been made yet: there are no keys, so both are tested against fakes, and the exit checks of days 2 and 3 are open. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Days 1 to 4 are built. `docproof scan` ingests RST, Markdown and PDF (through SIE), runs commands at V1 in the Docker sandbox and, with `--level V2`, against the Moto emulator, triages failures with rules that read the AWS service models, and checks documented output keys against them. `docproof fix` screens each page for planted instructions, takes evidence from the SIE index and reranker (the service models when SIE is not there), runs the Gemini repair agent on records triaged to repair, reruns every fix on its own and asks SIE whether it still matches the prose. `docproof report` writes JSON, Markdown and a static HTML page, `docproof pr` opens a PR in a fork after a recorded approval, `docproof label` collects hand labels, and `docproof eval` computes the metrics, runs ablation arms A0 to A2 and rewrites the README table. `python -m docproof.eval.backtest` builds the branch-drift answer key. Two targets exist: AWS CLI 1.46.3 (`docproof-sandbox`) and 2.43.2 (`docproof-sandbox-v2`). Still stubs: `ingest/notebook.py`, `sandbox/fixtures.py`. No live SIE or Gemini call has been made yet: there are no keys, so both are tested against fakes, and the exit checks of days 2 and 3 are open. The task list and what comes next are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Where to look
 
@@ -24,7 +24,7 @@ Days 1 to 3 are built. `docproof scan` ingests RST, Markdown and PDF (through SI
 
 1. **Triage before repair.** Most failures are not doc bugs. Never "fix" a snippet that has not been classified as `doc_bug`.
 2. **Never label a fix above the level it was verified at.** Unverifiable means "can't verify", not "fixed".
-3. **The repair agent has no raw shell.** Four allowlisted tools only; every call goes through `policy.check`; every guard fails closed.
+3. **The repair agent has no raw shell.** Four function declarations only, no other tool entry, the SDK's automatic function calling off; every call goes through `RepairSession.call` and `policy.check`; every guard fails closed.
 4. **No real credentials and no real endpoints below V3.** V0 and V1 run with networking off; V2 reaches only the emulator.
 5. **Nothing is pushed and no PR is opened without a recorded human approval.**
 6. **Fixes are minimal diffs** inside the snippet and its output block.
@@ -49,11 +49,11 @@ docker build -f docker/moto.Dockerfile -t docproof-moto .         # needed for `
 docker build -f docker/sandbox-v2.Dockerfile -t docproof-sandbox-v2 .   # awscli==2.x targets
 ```
 
-- Python 3.11 minimum, 3.12 target. Integrations are optional extras: `agent`, `sie`, `emulator`. The `sie` extra needs 3.12. The SDKs are imported lazily, so the test suite passes with only `dev` installed.
+- Python 3.11 minimum, 3.12 target. Integrations are optional extras: `agent` (the Gemini client), `sie`, `emulator`. The `sie` extra needs 3.12. The SDKs are imported lazily, so the test suite passes with only `dev` installed.
 - `triage` must not import from `retrieve`. A rule that needs the service models takes a `lookup` argument, and `cli.py` passes `retrieve.sources.aws.inspect_command` in.
 - The service models are data copied out of the sandbox image into `.docproof/models/` (gitignored). The table of CLI customizations in `retrieve/sources/aws.py` belongs to awscli 1.46.3: regenerate it when the pinned version changes. The tables for CLI v2 belong to 2.43.2.
 - A package imports only from packages earlier in the pipeline and from `docproof.sie`. Order: `ingest`, `extract`, `sandbox`, `triage`, `retrieve`, `agent`, `verify`, `report`; `eval` drives all of them.
-- Only `docproof.sie` talks to SIE. Only `docproof.sandbox` executes snippet code. Only `docproof.agent.policy` allows or denies a tool call. Only `docproof.agent.approval` records a person's yes, and only `docproof.report.pr` pushes.
+- Only `docproof.sie` talks to SIE, and only `docproof.agent.gemini` imports the Gemini SDK. Only `docproof.sandbox` executes snippet code. Only `docproof.agent.policy` allows or denies a tool call. Only `docproof.agent.approval` records a person's yes, and only `docproof.report.pr` pushes.
 - `fix.level` is written by `docproof.verify.rerun` and by nothing else after it. The report reads the level through `report.json_report.verified_level`.
 - Write Python files with an editor, not through a shell heredoc: Git Bash halves the backslashes.
 - Change the snippet schema and `docs/DATA_MODEL.md` before code that depends on the change.
