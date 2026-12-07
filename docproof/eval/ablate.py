@@ -34,7 +34,7 @@ import json
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from docproof.agent import gemini
@@ -66,28 +66,28 @@ class Arm:
     name: str
     description: str
     triage: str  # "model" (a Gemini model reads the failure) or "sie" (rules, then SIE)
-    triage_model: str | None
+    triage_model: str | None  # None with "model" triage: the harness's repair model
     evidence: str  # "full" (the whole reference) or "sie" (index and reranker)
 
 
 ARMS = {
     "A0": Arm(
         "A0",
-        "Gemini 3.8 Flash triages every failure with the full reference, then repairs",
+        "The repair model triages every failure with the full reference, then repairs",
         "model",
-        gemini.REPAIR_MODEL,
+        None,  # the repair model, whichever `--model` names
         "full",
     ),
     "A1": Arm(
         "A1",
-        "Gemini 3.5 Flash-Lite triages with the full reference, Gemini 3.8 Flash repairs",
+        "Gemini 3.5 Flash-Lite triages with the full reference, the repair model repairs",
         "model",
         gemini.TRIAGE_MODEL,
         "full",
     ),
     "A2": Arm(
         "A2",
-        "Rules and SIE triage, SIE retrieves and reranks, Gemini 3.8 Flash repairs",
+        "Rules and SIE triage, SIE retrieves and reranks, the repair model repairs",
         "sie",
         None,
         "sie",
@@ -384,6 +384,8 @@ async def run_arm(
     `score`, when given, is called with the arm's records and the arm's name and returns,
     or is a coroutine that returns, the maintainer-agreement rows (`eval.backtest.score_all`
     bound to the drift pairs, or `eval.judge.score` with its judge)."""
+    if arm.triage == "model" and arm.triage_model is None:
+        arm = replace(arm, triage_model=harness.repair_model)  # A0: one model for everything
     records = fresh(records)
     tally = _Tally()
     gate = asyncio.Semaphore(max(1, harness.concurrency))
