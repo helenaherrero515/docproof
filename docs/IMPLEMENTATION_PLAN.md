@@ -133,7 +133,7 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 
 - [ ] Fix what recording exposed; re-record if needed
 - [x] `scripts/live_run.sh`: the whole live sequence in one command, and `tests/test_gemini_live.py` for the three Gemini models
-- [ ] Confirm the cutoff hour and time zone. Geek Room's event page gives building until December 11 and no submission time ([TRACK_BRIEF.md](TRACK_BRIEF.md#timeline))
+- [x] Confirm the cutoff hour and time zone: near 01:50 on December 8 UTC+8, from the organizers' announcement ([TRACK_BRIEF.md](TRACK_BRIEF.md#timeline)). Submit at https://spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked
 - [ ] Submission checklist in [DEMO.md](DEMO.md#submission-checklist) complete
 - [ ] Submit with hours to spare
 

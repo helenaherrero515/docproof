@@ -36,5 +36,7 @@ Four minutes, covering every item the track's demo list asks for, in the order a
 - [ ] Four-minute demo video linked from the README
 - [ ] SIE console account with a US-region key; the $500 grant request waits until after round one
 - [ ] Kiro RSVP form filled in before it closes on December 5, with the email that should get the $20 credit
-- [ ] December 7 cutoff time confirmed with the organizers, then submitted with a few hours to spare. Geek Room's event page lists building until December 11 and names no submission time or method ([TRACK_BRIEF.md](TRACK_BRIEF.md#timeline))
+- [x] Cutoff confirmed: near 01:50 on December 8 UTC+8, 17:50 UTC on December 7 ([TRACK_BRIEF.md](TRACK_BRIEF.md#timeline))
+- [ ] Submitted at https://spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked, with time to spare
+- [ ] Optional: the builder feedback form, https://forms.gle/DyxEPTuY86pi9gba7
 - [ ] One live run: `bash scripts/live_run.sh` with both keys in `.env`
