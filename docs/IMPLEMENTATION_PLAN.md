@@ -26,7 +26,7 @@ Each row is checked against the acceptance test in [PRD.md](PRD.md#functional).
 | --- | --- | --- | --- |
 | FR-1 | Every code block in the inventory with file, line, language | Met | RST, Markdown, MDX, notebooks (`.ipynb`, `%%bash` and `!` cells) and PDF through SIE `docling`. Case 3's PDF: 5 commands recovered from paragraphs (D-62) |
 | FR-2 | Each record validates against the schema | Met | All 1,623 records of the live run validate |
-| FR-3 | `file://x.json` gets a fixture when the page shows the file | Met for files | `scan --fixtures` (D-65): of the 55 sampled commands that need a local file, 40 get one and 36 then pass V1. Page sessions and emulator resources are not built |
+| FR-3 | `file://x.json` gets a fixture when the page shows the file | Met for files | `scan --fixtures` (D-65): of the 55 sampled commands that need a local file, 40 get one and 36 then pass V1; on the whole 800-command sample, 758 are accepted against 722 without fixtures. Page sessions and emulator resources are not built |
 | FR-4 | No network at V0 and V1; only the emulator at V2 | Met | Live V1 scan of 800 commands under each CLI; V2 against Moto on 182 |
 | FR-5 | Triage accuracy meets the target | Met, in-sample | 70 of 72, 97.2% (90.4 to 99.2), against 72 labels from the pilot's hand triage (D-68). The rules were written on the same pilot failures, so it is not a held-out figure; the 200 fresh labels are not made |
 | FR-6 | Top 3 hold the fix evidence for 70% or more of backtest bugs | Met | 88 of 91 scorable pairs, 96.7% (90.8 to 98.9), SIE index and reranker live (`python -m docproof.eval.retrieval`). Sources: service models, the CLI changelog and, for v2, its migration notes. Help text is not indexed |
