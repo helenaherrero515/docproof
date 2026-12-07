@@ -47,11 +47,11 @@
     ]
   },
   "sie": {
-    "calls": 270,
-    "encode": 90,
-    "sparse": 90,
+    "calls": 346,
+    "encode": 128,
+    "sparse": 128,
     "rerank": 90,
-    "chunks_embedded": 0,
+    "chunks_embedded": 4957,
     "widened": 0
   },
   "rows": [
@@ -62,6 +62,7 @@
       "indexed": true,
       "top": [
         "application-signals.list-service-dependencies",
+        "changelog.1.42.42.1",
         "application-signals.list-services"
       ],
       "added_options": [],
@@ -70,7 +71,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "athena/update-data-catalog.rst#0",
@@ -79,7 +80,7 @@
       "indexed": true,
       "top": [
         "athena.update-data-catalog",
-        "athena.list-data-catalogs",
+        "changelog.1.36.15.1",
         "athena.create-data-catalog"
       ],
       "added_options": [
@@ -90,7 +91,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "autoscaling/create-launch-configuration.rst#8",
@@ -106,7 +107,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "cloudformation/describe-resource-scan.rst#0",
@@ -122,7 +123,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "codebuild/list-builds.rst#1",
@@ -140,7 +141,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "codebuild/list-projects.rst#1",
@@ -173,7 +174,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "codecommit/create-unreferenced-merge-commit.rst#0",
@@ -271,7 +272,9 @@
       "expected": "codestar-connections.list-connections",
       "indexed": true,
       "top": [
-        "codestar-connections.list-connections"
+        "codestar-connections.list-connections",
+        "changelog.1.18.142.3",
+        "changelog.1.18.90.3"
       ],
       "added_options": [
         "--next-token",
@@ -282,7 +285,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "cognito-idp/admin-respond-to-auth-challenge.rst#0",
@@ -300,7 +303,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "cognito-idp/initiate-auth.rst#0",
@@ -385,7 +388,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "comprehend/start-topics-detection-job.rst#0",
@@ -409,7 +412,9 @@
       "expected": "comprehend.update-endpoint",
       "indexed": true,
       "top": [
-        "comprehend.update-endpoint"
+        "comprehend.update-endpoint",
+        "changelog.1.18.144.1",
+        "changelog.1.18.141.2"
       ],
       "added_options": [
         "--desired-model-arn"
@@ -428,6 +433,7 @@
       "indexed": true,
       "top": [
         "ds-data.describe-user",
+        "changelog.1.34.22.3",
         "ds-data.create-user"
       ],
       "added_options": [],
@@ -436,7 +442,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "ec2/authorize-security-group-ingress.rst#6",
@@ -453,7 +459,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "ec2/get-network-insights-access-scope-analysis-findings.rst#0",
@@ -508,7 +514,8 @@
       "expected": "elasticache.add-tags-to-resource",
       "indexed": true,
       "top": [
-        "elasticache.add-tags-to-resource"
+        "elasticache.add-tags-to-resource",
+        "changelog.1.19.47.2"
       ],
       "added_options": [],
       "options_missing": [],
@@ -516,7 +523,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "elasticache/test-failover.rst#0",
@@ -548,7 +555,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "elbv2/modify-target-group.rst#0",
@@ -582,7 +589,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "guardduty/create-members.rst#0",
@@ -600,7 +607,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "iam/get-access-key-last-used.rst#0",
@@ -608,7 +615,8 @@
       "expected": "iam.get-access-key-last-used",
       "indexed": true,
       "top": [
-        "iam.get-access-key-last-used"
+        "iam.get-access-key-last-used",
+        "changelog.1.19.40.4"
       ],
       "added_options": [],
       "options_missing": [],
@@ -616,7 +624,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "importexport/create-job.rst#1",
@@ -652,7 +660,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "iot/create-thing.rst#1",
@@ -660,7 +668,8 @@
       "expected": "iot.create-thing",
       "indexed": true,
       "top": [
-        "iot.create-thing"
+        "iot.create-thing",
+        "changelog.1.44.1.1"
       ],
       "added_options": [],
       "options_missing": [],
@@ -676,7 +685,8 @@
       "expected": "iot.delete-audit-suppression",
       "indexed": true,
       "top": [
-        "iot.delete-audit-suppression"
+        "iot.delete-audit-suppression",
+        "changelog.1.38.1.4"
       ],
       "added_options": [],
       "options_missing": [],
@@ -727,7 +737,8 @@
       "expected": "iot.update-audit-suppression",
       "indexed": true,
       "top": [
-        "iot.update-audit-suppression"
+        "iot.update-audit-suppression",
+        "changelog.1.38.1.4"
       ],
       "added_options": [],
       "options_missing": [],
@@ -743,7 +754,8 @@
       "expected": "iot.update-thing",
       "indexed": true,
       "top": [
-        "iot.update-thing"
+        "iot.update-thing",
+        "changelog.1.44.1.1"
       ],
       "added_options": [],
       "options_missing": [],
@@ -759,7 +771,8 @@
       "expected": "iotthingsgraph.create-system-instance",
       "indexed": true,
       "top": [
-        "iotthingsgraph.create-system-instance"
+        "iotthingsgraph.create-system-instance",
+        "changelog.1.16.168.5"
       ],
       "added_options": [],
       "options_missing": [],
@@ -767,7 +780,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "ivs-realtime/update-stage.rst#0",
@@ -776,6 +789,7 @@
       "indexed": true,
       "top": [
         "ivs-realtime.update-stage",
+        "changelog.1.36.19.5",
         "ivs-realtime.create-stage"
       ],
       "added_options": [],
@@ -784,7 +798,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "ivs-realtime/update-stage.rst#1",
@@ -792,7 +806,9 @@
       "expected": "ivs-realtime.update-stage",
       "indexed": true,
       "top": [
-        "ivs-realtime.update-stage"
+        "ivs-realtime.update-stage",
+        "changelog.1.36.19.5",
+        "changelog.1.33.13.7"
       ],
       "added_options": [],
       "options_missing": [],
@@ -816,7 +832,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "ivschat/send-event.rst#0",
@@ -824,7 +840,9 @@
       "expected": "ivschat.send-event",
       "indexed": true,
       "top": [
-        "ivschat.send-event"
+        "ivschat.send-event",
+        "changelog.1.33.27.5",
+        "changelog.1.23.13.9"
       ],
       "added_options": [],
       "options_missing": [],
@@ -832,7 +850,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "kendra/create-index.rst#0",
@@ -848,7 +866,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "kendra/describe-data-source.rst#0",
@@ -917,7 +935,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "lakeformation/start-transaction.rst#0",
@@ -942,6 +960,7 @@
       "indexed": true,
       "top": [
         "mediaconnect.create-flow",
+        "changelog.1.19.93.3",
         "mediaconnect.add-flow-sources"
       ],
       "added_options": [],
@@ -950,7 +969,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "networkmanager/create-vpc-attachment.rst#0",
@@ -968,7 +987,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "networkmanager/untag-resource.rst#0",
@@ -992,7 +1011,9 @@
       "expected": "omics.create-share",
       "indexed": true,
       "top": [
-        "omics.create-share"
+        "omics.create-share",
+        "changelog.1.27.19.4",
+        "changelog.1.29.26.2"
       ],
       "added_options": [
         "--share-name"
@@ -1002,7 +1023,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "payment-cryptography/create-key.rst#0",
@@ -1010,7 +1031,9 @@
       "expected": "payment-cryptography.create-key",
       "indexed": true,
       "top": [
-        "payment-cryptography.create-key"
+        "payment-cryptography.create-key",
+        "changelog.1.27.150.4",
+        "changelog.1.32.89.3"
       ],
       "added_options": [],
       "options_missing": [],
@@ -1018,7 +1041,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "pinpoint/tag-resource.rst#0",
@@ -1026,7 +1049,9 @@
       "expected": "pinpoint.tag-resource",
       "indexed": true,
       "top": [
-        "pinpoint.list-tags-for-resource"
+        "pinpoint.list-tags-for-resource",
+        "changelog.1.14.57.1",
+        "changelog.1.15.73.2"
       ],
       "added_options": [],
       "options_missing": [],
@@ -1034,7 +1059,7 @@
       "hit": false,
       "miss": "not_in_top_3",
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "redshift/accept-reserved-node-exchange.rst#0",
@@ -1042,7 +1067,8 @@
       "expected": "redshift.accept-reserved-node-exchange",
       "indexed": true,
       "top": [
-        "redshift.accept-reserved-node-exchange"
+        "redshift.accept-reserved-node-exchange",
+        "changelog.1.22.12.2"
       ],
       "added_options": [],
       "options_missing": [],
@@ -1050,7 +1076,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "redshift/create-hsm-configuration.rst#0",
@@ -1092,7 +1118,8 @@
       "indexed": true,
       "top": [
         "redshift.describe-hsm-configurations",
-        "redshift.create-hsm-configuration"
+        "redshift.create-hsm-configuration",
+        "changelog.1.27.79.3"
       ],
       "added_options": [],
       "options_missing": [],
@@ -1149,7 +1176,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "s3control/update-job-status.rst#2",
@@ -1182,7 +1209,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "servicediscovery/list-operations.rst#0",
@@ -1198,7 +1225,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "servicediscovery/tag-resource.rst#0",
@@ -1231,7 +1258,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "ssm/deregister-task-from-maintenance-window.rst#0",
@@ -1448,7 +1475,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "textract/start-document-analysis.rst#0",
@@ -1464,7 +1491,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "textract/start-document-analysis.rst#1",
@@ -1529,7 +1556,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "waf-regional/update-ip-set.rst#0",
@@ -1545,7 +1572,7 @@
       "hit": false,
       "miss": "answer_not_indexed",
       "source": "sie",
-      "calls": 3
+      "calls": 5
     },
     {
       "id": "waf/update-ip-set.rst#0",
@@ -1578,7 +1605,7 @@
       "hit": true,
       "miss": null,
       "source": "sie",
-      "calls": 3
+      "calls": 5
     }
   ]
 }
