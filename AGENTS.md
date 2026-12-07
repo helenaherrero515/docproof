@@ -42,6 +42,8 @@ pip install -e ".[dev]"
 pytest                          # includes the golden cases; Docker tests skip when Docker is off
 pytest -m "not docker"          # fast loop, no containers
 pytest -m sie -rs               # live SIE calls; skipped without SIE_API_KEY
+pytest -m gemini -rs            # live Gemini calls; skipped without GEMINI_API_KEY
+bash scripts/live_run.sh        # the whole live run, with both keys in .env; never pushes
 ruff check .
 docproof --help
 docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .   # needed before `docproof scan`

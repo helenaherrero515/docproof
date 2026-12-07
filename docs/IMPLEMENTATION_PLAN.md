@@ -50,6 +50,8 @@ docproof pr fixes.jsonl --clone <clone of your fork> --fork <you>/aws-cli \
     --docs-root awscli/examples --branch docproof/fixes   # asks before it pushes
 ```
 
+Or, with both keys in `.env`, all of the above but `pr` in one go, plus the injection page, case 3 and the evaluation: `bash scripts/live_run.sh` (`STEPS="check smoke"` for only the first steps). It stops at the first failure.
+
 Update this section whenever a day's exit check passes.
 
 ## Day by day
@@ -130,7 +132,8 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 ### Day 5, Mon Dec 7: buffer and submit
 
 - [ ] Fix what recording exposed; re-record if needed
-- [ ] Confirm the cutoff hour and time zone
+- [x] `scripts/live_run.sh`: the whole live sequence in one command, and `tests/test_gemini_live.py` for the three Gemini models
+- [ ] Confirm the cutoff hour and time zone. Geek Room's event page gives building until December 11 and no submission time ([TRACK_BRIEF.md](TRACK_BRIEF.md#timeline))
 - [ ] Submission checklist in [DEMO.md](DEMO.md#submission-checklist) complete
 - [ ] Submit with hours to spare
 

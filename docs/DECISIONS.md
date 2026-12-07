@@ -100,7 +100,7 @@ A running log. Add a row when a decision changes a requirement, a threshold, a m
 
 ## Open questions
 
-- [ ] What time and time zone is the December 7 cutoff? The problem statement gives only the date.
+- [ ] What time and time zone is the December 7 cutoff? The problem statement gives only the date. Geek Room's event page, read December 7, says building runs from December 5 to 11, with mentoring and evaluation on December 12, and names no submission time, time zone or method. Ask the organizers.
 - [ ] Solo or team build, and who owns which workstream?
 - [ ] Which of the chosen SIE models are on Serverless today? The catalog says all eight in D-23 are; a live call has to confirm it.
 - [x] What are the call shapes for SIE Decide and Guard? See D-24.

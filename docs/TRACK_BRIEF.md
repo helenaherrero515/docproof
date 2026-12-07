@@ -14,7 +14,7 @@ The frontier LLM does the planning and reasoning. SIE's small, fast, low-cost mo
 | --- | --- |
 | Work on something real: a repository of 50,000+ lines, a running system, or real history. A toy repository won't do | AWS's official CLI examples: 7,049 commands in `aws/aws-cli`, plus real history through the v1 and v2 branch drift |
 | Use SIE. No minimum number of models or capabilities | Classify, Decide, Search with rerank, structured output, Guard, document-to-markdown. See [ORCHESTRATION.md](ORCHESTRATION.md#who-acts-at-each-step) |
-| Do things through tools: MCP or tool calls to search, edit, run tests, patch or open a pull request | Four MCP tools served in process: `run_snippet`, `search_evidence`, `propose_fix`, `request_human` |
+| Do things through tools: MCP or tool calls to search, edit, run tests, patch or open a pull request | Four tools the Gemini model calls through function calling, each answered in process by DocProof and checked against `policy.yaml` first: `run_snippet`, `search_evidence`, `propose_fix`, `request_human` |
 | Check its own work. "The model said it's fixed" doesn't count as proof | Every fix is rerun in the sandbox and labeled with the verification level it reached (V0 to V3) |
 | Not break anything: list what the agent may do, have a person approve before it changes a system or a shared branch, block destructive actions, keep a log | `policy.yaml`, the approval prompt, the deny rules and `audit/actions.jsonl`. See [SAFETY.md](SAFETY.md) |
 
@@ -42,9 +42,11 @@ Details are in [DEMO.md](DEMO.md).
 | Date | Event |
 | --- | --- |
 | After Dec 3, until Dec 5 | Kiro RSVP form: $20 in Kiro IDE credits, sent to the email on the form |
-| Dec 7 | Submission deadline. Teams are shortlisted afterwards |
+| Dec 7 | Submission deadline, as the problem statement gives it. Teams are shortlisted afterwards |
 | Dec 12 | Mentoring round for shortlisted teams |
 | Dec 20 | Final judging round, five teams per track |
+
+Geek Room's event page (read December 7) gives another schedule: building from December 5 to 11, mentoring and evaluation on December 12, the top five per track named on December 14 and 15, finals on December 20. It gives no submission time, time zone or method. Until the organizers say otherwise, December 7 stands.
 
 ## Credits
 
