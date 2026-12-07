@@ -90,7 +90,8 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [x] `triage/classify.py`: Classify, then Decide for scores under 0.6 or a `doc_bug` (FR-5); `route` applies the thresholds
 - [x] `triage/rules.py`: `option_not_in_model`, an unknown option checked against the operation's parameter list
 - [x] `retrieve/sources/aws.py`: service models read from the sandbox image; one chunk per operation
-- [ ] `retrieve/sources/aws.py`: help text, migration guide, changelog
+- [x] `retrieve/sources/changelog.py`: the CLI changelog at the target's tag (one chunk per entry of a service) and, for v2, the migration notes in it (the `breaking-change` entries and release 2.0.0); cached in `.docproof/sources/`, wired into `for_models`. Live, case 3's top evidence is the 2.0.0 note that `ecr get-login` became `get-login-password`
+- [ ] `retrieve/sources/aws.py`: help text
 - [x] `retrieve/index.py` and `retrieve/rerank.py` (FR-6), on day 4: per service, vectors kept by model ids and chunk hash; not run live
 - [x] `extract/facts.py`: each command paired with its documented output
 - [x] `verify/shape.py`: documented output keys against the service model

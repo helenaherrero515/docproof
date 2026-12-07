@@ -1,10 +1,16 @@
 """Hybrid index over tool sources: dense and sparse vectors from SIE, fused by rank (FR-6).
 
-What is indexed. Only the AWS service models, today: one chunk per operation, whose text
-is `aws.describe` of it and whose id is `<service>.<operation>`. The repo has no help-text,
-changelog or migration-guide source yet. A source is a function from a service name to
-that service's chunks (`Source`); a new one is passed to `HybridIndex` next to
-`service_model_chunks` and needs no other change here.
+What is indexed. Three sources, from `for_models`: the AWS service models, one chunk per
+operation, whose text is `aws.describe` of it and whose id is `<service>.<operation>`
+(source "service_model"); for CLI v2 targets the migration notes, what v2 removed or
+changed from v1, with ids `migration.<release>.<n>` (source "migration"); and the CLI's
+changelog for the target's version, one chunk per entry of the service, with ids
+`changelog.<release>.<n>` (source "changelog"). Both come from `CHANGELOG.rst` of the
+aws/aws-cli tag of the target's version, cached under `.docproof/sources/`
+(`docproof.retrieve.sources.changelog` says how, and which entries belong to a service).
+The repo has no help-text source yet. A source is a function from a service name to that
+service's chunks (`Source`); a new one is passed to `HybridIndex` next to the others and
+needs no other change here.
 
 One service at a time. A failed command names its service, and embedding every AWS service
 up front would spend the whole SIE credit. So a service's chunks are embedded the first
@@ -41,7 +47,7 @@ from pathlib import Path
 from typing import Any
 
 import docproof.sie as sie_module
-from docproof.retrieve.sources import aws
+from docproof.retrieve.sources import aws, changelog
 from docproof.sie import SIEError, SIEUnavailable
 
 # How many fused candidates go on to the reranker.
@@ -293,18 +299,72 @@ def service_model_chunks(models: aws.ServiceModels) -> Source:
     return chunks
 
 
+def changelog_sources(
+    models: aws.ServiceModels,
+    target: str,
+    *,
+    text: Callable[[str], str | None] | None = None,
+) -> list[Source]:
+    """The changelog sources of a target: the migration notes (CLI v2 targets only), then
+    the changelog entries of each service (see `docproof.retrieve.sources.changelog`).
+
+    `text` maps a CLI version to its changelog text; by default `changelog.load`. It is
+    asked once, the first time a source is called, so building an index reads nothing.
+    Empty for a target that names no CLI version. Under v2, an entry that is a migration
+    note is in the migration source only, so no text is embedded twice."""
+    version = changelog.version_of(target)
+    if version is None:
+        return []
+    read = text if text is not None else changelog.load
+    parsed: list[list[changelog.Entry]] = []
+    v2 = version.startswith("2.")
+
+    def entries() -> list[changelog.Entry]:
+        if not parsed:
+            parsed.append(changelog.parse(read(version) or ""))
+        return parsed[0]
+
+    def changes(service: str) -> Iterable[Chunk]:
+        for entry in changelog.for_service(entries(), service, models.custom_commands(service)):
+            if not (v2 and changelog.is_migration(entry)):
+                yield Chunk(entry.id, service, entry.describe(), "changelog")
+
+    if not v2:
+        return [changes]
+    known = set(models.services())
+
+    def is_known(name: str) -> bool:
+        return name in known or bool(models.custom_commands(name))
+
+    def migration(service: str) -> Iterable[Chunk]:
+        if not is_known(service):
+            return
+        commands = models.custom_commands(service)
+        for entry in changelog.migration_for(entries(), service, commands, is_known):
+            yield Chunk(entry.migration_id, service, entry.describe(), "migration")
+
+    return [migration, changes]
+
+
 def default_cache(target: str) -> Path:
     """`.docproof/index/<target>` under the current directory (already gitignored)."""
     return Path(".docproof") / "index" / _safe(target)
 
 
 def for_models(
-    sie: Any, models: aws.ServiceModels, target: str, *, cache_dir: Path | None = None
+    sie: Any,
+    models: aws.ServiceModels,
+    target: str,
+    *,
+    cache_dir: Path | None = None,
+    text: Callable[[str], str | None] | None = None,
 ) -> HybridIndex:
-    """The index over the service models of one target (`awscli==1.46.3`), with its vectors
-    kept under `default_cache(target)` unless `cache_dir` names another place."""
+    """The index over one target (`awscli==1.46.3`): its service models, its changelog and,
+    for CLI v2, the migration notes (`changelog_sources`, which `text` is passed to). The
+    vectors are kept under `default_cache(target)` unless `cache_dir` names another place."""
     where = cache_dir if cache_dir is not None else default_cache(target)
-    return HybridIndex(sie, [service_model_chunks(models)], cache_dir=where)
+    sources = [service_model_chunks(models), *changelog_sources(models, target, text=text)]
+    return HybridIndex(sie, sources, cache_dir=where)
 
 
 def fuse(rankings: Sequence[Sequence[int]], k: int = RRF_K) -> dict[int, float]:
