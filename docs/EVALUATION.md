@@ -17,7 +17,7 @@ Each is reported with a 95% confidence interval.
 | Metric | Definition | Target for the demo |
 | --- | --- | --- |
 | Triage accuracy | Share of failures labeled correctly against 200 hand labels | 85% or better |
-| Verified fix rate | Share of real doc bugs fixed to V1 or higher. A doc bug whose session the model API refused before any proposal (`repair.model_unavailable`) was not attempted: it is left out and counted apart, with a note under the table | 70% or better |
+| Verified fix rate | Share of real doc bugs fixed to V1 or higher. A doc bug whose session the model API refused before any proposal (`repair.model_unavailable`) was not attempted: it is left out and counted apart, with a note under the table. A records file that never went through `docproof fix` (a scan) measures no fix rate. Under the arm table, a note gives each arm's refused triage calls and repair sessions | 70% or better |
 | Maintainer agreement | Share of backtest fixes equivalent to the maintainer's fix (same canonical command, else judged equivalent) | 60% or better |
 | False fix rate | Fixes that pass V1 but change what the snippet does, from human review of a sample | Under 5% |
 | Abstention quality | Share of "not sure" cases a person agrees were genuinely unclear | 80% or better |
