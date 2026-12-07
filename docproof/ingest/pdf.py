@@ -37,9 +37,16 @@ example a V0 `syntax_error` on a config block) adds its reason with `flag`.
 
 Docling writes code as a fenced block, with a language only when it recognised one.
 Indented code blocks are read as well, classified like a fence with no language. Code
-that the layout model took for a paragraph is not found."""
+that the layout model took for a paragraph is found only in one case: a line of text or
+a list item that starts with a `$ aws ` prompt, outside any block. A blog post's
+commands often come out that way. Such a line becomes a one-line command with Docling's
+Markdown escapes (`\\_`, `&lt;`) undone, the repair `recovered_from_paragraph`, and the
+line as converted in `original`. Two more repairs come from web pages printed to PDF: a
+block that starts with icon glyphs (Unicode private use) and a copy button's label
+("Bash") loses them, as `copy_button_label`."""
 
 import hashlib
+import html
 import re
 import warnings
 from pathlib import Path
@@ -74,6 +81,15 @@ _HYPHEN_END = re.compile(r"\w-$")
 _FURNITURE = re.compile(r"(?:page\s+)?\d{1,4}(?:\s*(?:of|/)\s*\d{1,4})?|-\s*\d{1,4}\s*-", re.I)
 _LIST_ITEM = re.compile(r" *(?:[-*+]|\d{1,9}[.)]) +")
 _FENCE_LINE = re.compile(r"[ \t]*(?:`{3,}|~{3,})")
+# Icon glyphs (private use area) at the very start of a block, then the label of the copy
+# button a web page put over its code, as a page printed to PDF shows them.
+_COPY_BUTTON = re.compile(
+    r"\A[\ue000-\uf8ff][\ue000-\uf8ff \t]*(?:(?:bash|shell|console|terminal|sh)\b[ \t]*)?",
+    re.I,
+)
+# A Markdown backslash escape: Docling escapes `_`, `*` and the like in paragraph text.
+_MD_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+_PROMPT_LINE = re.compile(r"\$ aws \S")
 
 
 class PDFError(ValueError):
@@ -125,20 +141,53 @@ def parse(path: Path, file: str, sie=None, *, markdown_dir: Path = MARKDOWN_DIR)
 def parse_markdown(text: str, file: str, saved: Path) -> list[dict]:
     """Records for Markdown that came out of a conversion and is kept in `saved`."""
     fenced = markdown.parse(text, file)
+    lines = split_lines(text)
     blocks = [(r["source"]["line"], r["kind"], r["language"], r["code"]) for r in fenced]
-    blocks += _indented_blocks(split_lines(text), blocks)
+    blocks += _indented_blocks(lines, blocks)
+    recovered = _paragraph_commands(lines, blocks)
+    blocks += [(line, "command", "bash", code) for line, (code, _raw) in recovered.items()]
     blocks = [_reclassify(block) for block in sorted(blocks)]
     records = to_records(file, blocks)
     for record in records:
         record["source"]["markdown"] = Path(saved).as_posix()
         _examine(record)
+        if record["source"]["line"] in recovered and record["kind"] == "command":
+            raw = recovered[record["source"]["line"]][1]
+            section = record["conversion"]
+            section["repairs"].insert(0, "recovered_from_paragraph")
+            if record["code"] != raw:
+                section["original"] = raw
     return records
+
+
+def _paragraph_commands(lines: list[str], blocks: list) -> dict[int, tuple[str, str]]:
+    """Lines of text outside every block that start with a `$ aws ` prompt, by line
+    number: (the command with Markdown escapes undone, the text as converted)."""
+    inside = set()
+    for line, _kind, _language, code in blocks:
+        # A fence's own lines are outside its code; a line or two of slack covers them.
+        inside.update(range(line - 1, line + code.count("\n") + 2))
+    found = {}
+    fenced = False
+    for number, line in enumerate(lines, start=1):
+        if _FENCE_LINE.match(line):
+            fenced = not fenced
+            continue
+        if fenced or number in inside:
+            continue
+        item = _LIST_ITEM.match(line)
+        text = line[item.end() :] if item else line
+        text = text.strip()
+        if _PROMPT_LINE.match(text):
+            found[number] = (html.unescape(_MD_ESCAPE.sub(r"\1", text)), text)
+    return found
 
 
 def _plain(code: str) -> tuple[str, list[str]]:
     """`code` without the characters no command contains, and the repairs that made."""
     repairs = []
     for name, repair in (
+        ("copy_button_label", lambda text: _COPY_BUTTON.sub("", text)),
         ("ligatures", lambda text: "".join(_LIGATURES.get(ch, ch) for ch in text)),
         ("unicode_spaces", lambda text: _SPACES.sub(" ", text)),
         ("invisible_characters", lambda text: _INVISIBLE.sub("", text)),
