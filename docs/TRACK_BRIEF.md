@@ -42,11 +42,13 @@ Details are in [DEMO.md](DEMO.md).
 | Date | Event |
 | --- | --- |
 | After Dec 3, until Dec 5 | Kiro RSVP form: $20 in Kiro IDE credits, sent to the email on the form |
-| Dec 7 | Submission deadline, as the problem statement gives it. Teams are shortlisted afterwards |
+| Dec 7 | Submission deadline. At 20:50 UTC+8 on December 7 the organizers announced that five hours were left, which puts the cutoff near 01:50 on December 8 UTC+8 (17:50 UTC on December 7). Projects are submitted at https://spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked. Teams are shortlisted afterwards |
 | Dec 12 | Mentoring round for shortlisted teams |
 | Dec 20 | Final judging round, five teams per track |
 
-Geek Room's event page (read December 7) gives another schedule: building from December 5 to 11, mentoring and evaluation on December 12, the top five per track named on December 14 and 15, finals on December 20. It gives no submission time, time zone or method. Until the organizers say otherwise, December 7 stands.
+Source for the cutoff and the link: Geek Room's announcements in the Infer-a-thon WhatsApp community on December 7, at 20:35 and 20:50 UTC+8. They supersede Geek Room's event page, which still says building runs from December 5 to 11; its later dates match the table (mentoring and evaluation on December 12, the top five per track named on December 14 and 15, finals on December 20).
+
+The same day the organizers opened a builder feedback form, https://forms.gle/DyxEPTuY86pi9gba7. It is optional, takes about two minutes, and can be filled in now or again after the mentoring round.
 
 ## Credits
 
