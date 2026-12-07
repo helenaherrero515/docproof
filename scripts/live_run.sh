@@ -105,7 +105,7 @@ fi
 
 if want case3; then
     step "case 3: the 2019 tutorials as PDF, through SIE, under CLI v2 at V2"
-    docproof scan corpora/case3 --target awscli==2.43.2 --level V2 \
+    docproof scan corpora/case3 --target awscli==2.43.2 --level V2 --model-triage \
         --out "$OUT/case3-scan.jsonl"
     docproof fix "$OUT/case3-scan.jsonl" --docs corpora/case3 --out "$OUT/case3.jsonl" \
         "${model_args[@]}"
@@ -123,7 +123,11 @@ if want report; then
     step "report: the demo records, with the audit log"
     demo=()
     for name in cases case3 injection; do
-        [[ -f "$OUT/$name.jsonl" ]] && demo+=("$OUT/$name.jsonl")
+        if [[ -f "$OUT/$name.jsonl" ]]; then
+            demo+=("$OUT/$name.jsonl")
+        elif [[ -f "$OUT/$name-scan.jsonl" ]]; then
+            demo+=("$OUT/$name-scan.jsonl")  # `fix` writes nothing when none went to repair
+        fi
     done
     [[ ${#demo[@]} -gt 0 ]] || { echo "  no demo records yet: run the cases step first"; exit 1; }
     cat "${demo[@]}" > "$OUT/demo.jsonl"
