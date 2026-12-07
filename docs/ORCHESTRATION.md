@@ -52,7 +52,7 @@ The model ids and how each is called are in the next section. Three first choice
 
 ### SIE calls
 
-Everything goes through `docproof/sie.py`, the only module that imports the SDK. None of these calls has run against the live service yet (no key); `tests/test_sie_live.py` checks each one when `SIE_API_KEY` is set.
+Everything goes through `docproof/sie.py`, the only module that imports the SDK. `tests/test_sie_live.py` checks each one when `SIE_API_KEY` is set. On December 7, with a US-region key, 18 of its 19 checks passed; `extract` on `fastino/gliner2-large-v1` returned a 500, and the pipeline does not call it.
 
 | Method | Model id | SDK call | Notes |
 | --- | --- | --- | --- |
@@ -119,7 +119,7 @@ Three things about it:
 
 Models and prices are in `docproof/agent/gemini.py`, the only module that imports the SDK: `gemini-3.8-flash` repairs, `gemini-3.5-flash-lite` is the cheap-triage arm of the ablation and `gemini-4-carbon` judges equivalence in the backtest. The API reports tokens, not dollars, so the cost of a session is its token counts times a price table read on December 4; a model that is not in the table costs "unknown", never zero.
 
-The session authenticates with `GEMINI_API_KEY` only. No live repair has run yet (no key). The loop is tested with a scripted model, and once through the real SDK over a scripted HTTP transport, which shows the request above on the wire, the key in a header and the thought signatures returned unchanged. Demo cases 1 and 2 are still to be run for real.
+The session authenticates with `GEMINI_API_KEY` only. The loop is tested with a scripted model, and once through the real SDK over a scripted HTTP transport, which shows the request above on the wire, the key in a header and the thought signatures returned unchanged. Demo cases 1 and 2 were repaired live on December 7 with `gemini-3.6-flash` passed as `--model`: `gemini-3.8-flash` answered 503 that day and `gemini-4-carbon` has no free-tier quota (D-61).
 
 ### Where a person steps in
 

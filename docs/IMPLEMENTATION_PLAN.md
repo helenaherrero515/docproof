@@ -6,12 +6,12 @@ What to build is in [PRD.md](PRD.md); how it fits together is in [ARCHITECTURE.m
 
 ## Current state
 
-**Days 1 to 4 are built, and nothing in them has called a live model yet.** The model is Gemini since December 4 (D-50): `gemini-3.8-flash` repairs. There is no `SIE_API_KEY` or `GEMINI_API_KEY`, so the SIE client, retrieval, the repair agent, Guard, the intent check, PDF conversion and the ablation arms are tested against fakes and saved fixtures only. Everything that needs only Docker has been run for real.
+**Days 1 to 4 are built, and the demo steps have run live once, on December 7, with both keys** (`scripts/live_run.sh`). The repair model on the day was `gemini-3.6-flash`: `gemini-3.8-flash` answered 503 and `gemini-4-carbon` has no free-tier quota (D-61). The live audit log is kept as [`audit/sample-live-run.jsonl`](../audit/sample-live-run.jsonl).
 
 - **Day 1 exit check, first half: passed.** On the pilot's 800-command sample, `docproof scan` reproduces 791 of the 800 pilot outcomes. The other 9 differ for reasons checked against the source files and recorded in [RESEARCH.md](RESEARCH.md#corrections-from-the-port-dec-3).
-- **Day 1 exit check, second half: open.** No SIE call has been made. `pytest tests/test_sie_live.py -m sie -rs` runs every call once a key is set.
-- **Day 2 exit check: open.** "Demo cases 1 and 2 fixed end to end at V1, with audit lines" needs a Gemini key. Both cases are triaged `doc_bug` by a rule and routed to repair, the evidence for each comes from the service model, and the repair loop passes its tests with a scripted session.
-- **Day 3 exit check: open.** "Case 3 runs from PDF to PR; one blocked action and one 'not sure' show in the audit log" needs both keys. Every step exists and is tested: a PDF is ingested from a saved conversion, the planted instruction is withheld and logged as a `deny` line, a fix under the intent threshold is logged as an `ask` line, and `docproof pr` commits, asks and refuses a wrong destination. What has not happened is one real run through all of them.
+- **Day 1 exit check, second half: passed.** 18 of the 19 live SIE checks pass with a US-region key. The one that fails, `extract` on `fastino/gliner2-large-v1`, is a 500 on SIE's side, and the pipeline never calls it. The live scan with SIE triage: 800 commands in 508 s, 722 accepted, 6 doc bugs, 4 to repair and 4 to a person.
+- **Day 2 exit check: passed at V1, with one case for a person.** Both fixes pass at V1 and are in the audit log. `lakeformation/get-work-unit-results.rst` has a prose check of 0.79. `omics/create-share.rst` gets the right fix (`--share-name`), but its prose check gives 0.56, under 0.70, so a person reads it before any PR.
+- **Day 3 exit check: half.** The blocked action and the "not sure" are in the audit log: the planted line is withheld with a `deny` line, and two fixes under the intent threshold have `ask` lines. Case 3 runs from PDF but not to a PR. SIE's real conversion fenced none of the commands, so ingest now recovers `$ aws` lines from paragraphs (D-62). `aws ecr get-login` then fails under CLI v2; SIE's classifier calls it a doc bug, but Decide gives 0.55, so it goes to a person, not to repair (D-63).
 - **What ran for real on day 3.** A V2 scan against Moto: on 182 sampled commands that passed V1, 38 executed and 92 hit an API Moto lacks. The 800-command sample under AWS CLI 2.43.2: 723 accepted against 722 under 1.46.3, three commands differ. The case 3 commands under both CLIs: `aws ecr get-login` is accepted by v1 and rejected by v2. The `lambda invoke` payload the plan named is accepted by both at V1, so it is a known gap, not a demo fix (D-41 in [DECISIONS.md](DECISIONS.md)).
 - **What the service models changed (day 2).** With them, the rules settle 68 of the sample's 73 failures instead of 65: 64 that are not doc bugs and 4 that are (redshift, omics, lakeformation, codecommit merge). 5 stay undecided for model triage or a person. The documented output of 4,552 commands in the corpus was compared with the model's output shape; 100 have keys the model lacks, not yet reviewed by hand.
 - **Day 4 exit check: half.** "`docproof eval` regenerates the README table and a video draft exists." `docproof eval ... --readme README.md` rewrites the table between its markers, and the table says plainly that nothing is measured yet: no labels, no model run. No video.
@@ -104,14 +104,14 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 
 - [x] `verify/rerun.py`, `verify/intent.py` (FR-8): an independent rerun writes `fix.level`; Decide under 0.7 sends the fix to a person. The intent check has not run against the live model
 - [x] Approval prompt; `report/pr.py` to a fork (FR-10, SR-2); `docproof pr`. Run against local bare repositories, not yet against GitHub
-- [x] `ingest/pdf.py` through SIE Docling, with the conversion saved by hash. Tested from a saved conversion; no live conversion yet
+- [x] `ingest/pdf.py` through SIE Docling, with the conversion saved by hash. Converted live on December 7; commands left in paragraphs are recovered (D-62)
 - [x] `sandbox/moto.py`, `sandbox/v2.py`: emulator-only network for V2; `scan --level V2`
 - [x] AWS CLI v2 as a second target (`docker/sandbox-v2.Dockerfile`, `awscli==2.43.2`)
 - [x] Pick the case 3 tutorial: two 2019 AWS blog posts, pinned in `docproof/eval/manifests/case3-aws-blog-2019.yaml`
 - [x] Planted injection line and the screen, rules first and Guard second (SR-5)
 - [x] `report/json_report.py` and `docproof report` (moved up from day 4)
 - [x] `docproof label`
-- [ ] Case 3 from PDF to PR in one real run. Needs `SIE_API_KEY` and `GEMINI_API_KEY`
+- [ ] Case 3 from PDF to PR in one real run. Ran live on December 7 from PDF to triage; `ecr get-login` went to a person, not to repair (D-63)
 - [ ] First 100 hand labels
 - [ ] Kiro RSVP form (closes December 5)
 
