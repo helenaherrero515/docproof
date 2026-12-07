@@ -11,9 +11,7 @@ DocProof is a Track 2 (Agentic Engineering) entry for the Superlinked x GeekRoom
 
 ## Demo video
 
-[![DocProof demo video](docs/media/demo-thumbnail.jpg)](https://github.com/helenaherrero515/docproof/releases/download/demo-video/DocProof-demo-final.mp4)
-
-**[Watch the four-minute demo](https://github.com/helenaherrero515/docproof/releases/download/demo-video/DocProof-demo-final.mp4)** (MP4, 1080p, 84 MB). It opens with why docs break, then shows the December 7 run on AWS's own docs: the scan and its triage, the omics and Lake Formation fixes with their V1 reruns and prose checks, the 2019 PDF tutorial sent to a person, the planted `curl ... | sh` line kept from the agent, the `lambda/invoke.rst` page that only CLI v2 accepts, and the measured numbers. Every product screen and terminal output in it comes from a real run. The narration is a local Kokoro voice, and the video was built with [HyperFrames](https://github.com/heygen-com/hyperframes).
+https://github.com/user-attachments/assets/6e366b5f-d372-47fc-94c0-a37774d6b1c9
 
 ## Status
 
