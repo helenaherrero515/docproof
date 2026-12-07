@@ -1,0 +1,1584 @@
+{
+  "pairs": ".docproof\\eval\\drift-pairs.jsonl",
+  "scorable": 91,
+  "sample": null,
+  "metric": "FR-6: the top 3 chunks hold the fix evidence",
+  "top": 3,
+  "floor": 0.5,
+  "target": 0.7,
+  "hit_rate": {
+    "k": 88,
+    "n": 91,
+    "rate": 0.967033,
+    "low": 0.907505,
+    "high": 0.988726
+  },
+  "met": true,
+  "operation_rate": {
+    "k": 88,
+    "n": 91,
+    "rate": 0.967033,
+    "low": 0.907505,
+    "high": 0.988726
+  },
+  "with_added_options": {
+    "k": 14,
+    "n": 14,
+    "rate": 1.0,
+    "low": 0.784683,
+    "high": 1.0
+  },
+  "indexed": {
+    "k": 88,
+    "n": 89,
+    "rate": 0.988764,
+    "low": 0.939066,
+    "high": 0.998014
+  },
+  "misses": {
+    "no_chunks": [
+      "ec2/wait/bundle-task-complete.rst#0"
+    ],
+    "answer_not_indexed": [
+      "waf-regional/update-ip-set.rst#0"
+    ],
+    "not_in_top_3": [
+      "pinpoint/tag-resource.rst#0"
+    ]
+  },
+  "sie": {
+    "calls": 270,
+    "encode": 90,
+    "sparse": 90,
+    "rerank": 90,
+    "chunks_embedded": 0,
+    "widened": 0
+  },
+  "rows": [
+    {
+      "id": "application-signals/list-service-dependencies.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "application-signals.list-service-dependencies",
+      "indexed": true,
+      "top": [
+        "application-signals.list-service-dependencies",
+        "application-signals.list-services"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "athena/update-data-catalog.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "athena.update-data-catalog",
+      "indexed": true,
+      "top": [
+        "athena.update-data-catalog",
+        "athena.list-data-catalogs",
+        "athena.create-data-catalog"
+      ],
+      "added_options": [
+        "--parameters"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "autoscaling/create-launch-configuration.rst#8",
+      "target": "awscli==1.46.3",
+      "expected": "autoscaling.create-launch-configuration",
+      "indexed": true,
+      "top": [
+        "autoscaling.create-launch-configuration"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "cloudformation/describe-resource-scan.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "cloudformation.describe-resource-scan",
+      "indexed": true,
+      "top": [
+        "cloudformation.describe-resource-scan"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codebuild/list-builds.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "codebuild.list-builds",
+      "indexed": true,
+      "top": [
+        "codebuild.list-builds",
+        "codebuild.list-builds-for-project",
+        "codebuild.list-projects"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codebuild/list-projects.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "codebuild.list-projects",
+      "indexed": true,
+      "top": [
+        "codebuild.list-projects"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codecommit/batch-disassociate-approval-rule-template-from-repositories.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codecommit.batch-disassociate-approval-rule-template-from-repositories",
+      "indexed": true,
+      "top": [
+        "codecommit.batch-disassociate-approval-rule-template-from-repositories",
+        "codecommit.disassociate-approval-rule-template-from-repository"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codecommit/create-unreferenced-merge-commit.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codecommit.create-unreferenced-merge-commit",
+      "indexed": true,
+      "top": [
+        "codecommit.create-unreferenced-merge-commit"
+      ],
+      "added_options": [
+        "--author-name"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codecommit/get-comments-for-compared-commit.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codecommit.get-comments-for-compared-commit",
+      "indexed": true,
+      "top": [
+        "codecommit.get-comments-for-compared-commit"
+      ],
+      "added_options": [
+        "--before-commit-id"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codecommit/get-comments-for-pull-request.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codecommit.get-comments-for-pull-request",
+      "indexed": true,
+      "top": [
+        "codecommit.get-comments-for-pull-request"
+      ],
+      "added_options": [
+        "--before-commit-id"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codecommit/merge-pull-request-by-squash.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codecommit.merge-pull-request-by-squash",
+      "indexed": true,
+      "top": [
+        "codecommit.merge-pull-request-by-squash"
+      ],
+      "added_options": [
+        "--author-name"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codecommit/merge-pull-request-by-three-way.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codecommit.merge-pull-request-by-three-way",
+      "indexed": true,
+      "top": [
+        "codecommit.merge-pull-request-by-three-way"
+      ],
+      "added_options": [
+        "--author-name"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "codestar-connections/list-connections.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "codestar-connections.list-connections",
+      "indexed": true,
+      "top": [
+        "codestar-connections.list-connections"
+      ],
+      "added_options": [
+        "--next-token",
+        "--provider-type-filter"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "cognito-idp/admin-respond-to-auth-challenge.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "cognito-idp.admin-respond-to-auth-challenge",
+      "indexed": true,
+      "top": [
+        "cognito-idp.admin-respond-to-auth-challenge",
+        "cognito-idp.respond-to-auth-challenge",
+        "cognito-idp.admin-initiate-auth"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "cognito-idp/initiate-auth.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "cognito-idp.initiate-auth",
+      "indexed": true,
+      "top": [
+        "cognito-idp.initiate-auth"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "cognito-idp/respond-to-auth-challenge.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "cognito-idp.respond-to-auth-challenge",
+      "indexed": true,
+      "top": [
+        "cognito-idp.respond-to-auth-challenge",
+        "cognito-idp.admin-respond-to-auth-challenge"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "cognito-idp/respond-to-auth-challenge.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "cognito-idp.respond-to-auth-challenge",
+      "indexed": true,
+      "top": [
+        "cognito-idp.respond-to-auth-challenge",
+        "cognito-idp.admin-respond-to-auth-challenge",
+        "cognito-idp.confirm-sign-up"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "cognito-idp/respond-to-auth-challenge.rst#2",
+      "target": "awscli==1.46.3",
+      "expected": "cognito-idp.respond-to-auth-challenge",
+      "indexed": true,
+      "top": [
+        "cognito-idp.respond-to-auth-challenge",
+        "cognito-idp.admin-respond-to-auth-challenge",
+        "cognito-idp.confirm-sign-up"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "comprehend/start-dominant-language-detection-job.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "comprehend.start-dominant-language-detection-job",
+      "indexed": true,
+      "top": [
+        "comprehend.start-dominant-language-detection-job"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "comprehend/start-topics-detection-job.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "comprehend.start-topics-detection-job",
+      "indexed": true,
+      "top": [
+        "comprehend.start-topics-detection-job"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "comprehend/update-endpoint.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "comprehend.update-endpoint",
+      "indexed": true,
+      "top": [
+        "comprehend.update-endpoint"
+      ],
+      "added_options": [
+        "--desired-model-arn"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ds-data/describe-user.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ds-data.describe-user",
+      "indexed": true,
+      "top": [
+        "ds-data.describe-user",
+        "ds-data.create-user"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ec2/authorize-security-group-ingress.rst#6",
+      "target": "awscli==1.46.3",
+      "expected": "ec2.authorize-security-group-ingress",
+      "indexed": true,
+      "top": [
+        "ec2.authorize-security-group-ingress",
+        "ec2.authorize-security-group-egress"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ec2/get-network-insights-access-scope-analysis-findings.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ec2.get-network-insights-access-scope-analysis-findings",
+      "indexed": true,
+      "top": [
+        "ec2.get-network-insights-access-scope-analysis-findings"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ec2/revoke-security-group-egress.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ec2.revoke-security-group-egress",
+      "indexed": true,
+      "top": [
+        "ec2.revoke-security-group-egress",
+        "ec2.revoke-security-group-ingress"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ec2/wait/bundle-task-complete.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": null,
+      "indexed": false,
+      "top": [],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": false,
+      "hit": false,
+      "miss": "no_chunks",
+      "source": "none",
+      "calls": 0
+    },
+    {
+      "id": "elasticache/add-tags-to-resource.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "elasticache.add-tags-to-resource",
+      "indexed": true,
+      "top": [
+        "elasticache.add-tags-to-resource"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "elasticache/test-failover.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "elasticache.test-failover",
+      "indexed": true,
+      "top": [
+        "elasticache.test-failover"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "elbv2/modify-listener.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "elbv2.modify-listener",
+      "indexed": true,
+      "top": [
+        "elbv2.modify-listener"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "elbv2/modify-target-group.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "elbv2.modify-target-group",
+      "indexed": true,
+      "top": [
+        "elbv2.modify-target-group"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "fis/update-experiment-template.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "fis.update-experiment-template",
+      "indexed": true,
+      "top": [
+        "fis.update-experiment-template"
+      ],
+      "added_options": [
+        "--description"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "guardduty/create-members.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "guardduty.create-members",
+      "indexed": true,
+      "top": [
+        "guardduty.create-members",
+        "guardduty.invite-members",
+        "guardduty.delete-members"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iam/get-access-key-last-used.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iam.get-access-key-last-used",
+      "indexed": true,
+      "top": [
+        "iam.get-access-key-last-used"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "importexport/create-job.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "importexport.create-job",
+      "indexed": true,
+      "top": [
+        "importexport.create-job",
+        "importexport.update-job"
+      ],
+      "added_options": [
+        "--no-validate-only"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/add-thing-to-billing-group.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "iot.add-thing-to-billing-group",
+      "indexed": true,
+      "top": [
+        "iot.add-thing-to-thing-group",
+        "iot.add-thing-to-billing-group"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/create-thing.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "iot.create-thing",
+      "indexed": true,
+      "top": [
+        "iot.create-thing"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/delete-audit-suppression.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iot.delete-audit-suppression",
+      "indexed": true,
+      "top": [
+        "iot.delete-audit-suppression"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/delete-domain-configuration.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iot.delete-domain-configuration",
+      "indexed": true,
+      "top": [
+        "iot.delete-domain-configuration",
+        "iot.list-domain-configurations",
+        "iot.update-domain-configuration"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/get-policy-version.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iot.get-policy-version",
+      "indexed": true,
+      "top": [
+        "iot.get-policy-version",
+        "iot.get-policy"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/update-audit-suppression.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iot.update-audit-suppression",
+      "indexed": true,
+      "top": [
+        "iot.update-audit-suppression"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iot/update-thing.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iot.update-thing",
+      "indexed": true,
+      "top": [
+        "iot.update-thing"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "iotthingsgraph/create-system-instance.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "iotthingsgraph.create-system-instance",
+      "indexed": true,
+      "top": [
+        "iotthingsgraph.create-system-instance"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ivs-realtime/update-stage.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ivs-realtime.update-stage",
+      "indexed": true,
+      "top": [
+        "ivs-realtime.update-stage",
+        "ivs-realtime.create-stage"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ivs-realtime/update-stage.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "ivs-realtime.update-stage",
+      "indexed": true,
+      "top": [
+        "ivs-realtime.update-stage"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ivs/get-stream-session.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ivs.get-stream-session",
+      "indexed": true,
+      "top": [
+        "ivs.get-stream-session"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ivschat/send-event.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ivschat.send-event",
+      "indexed": true,
+      "top": [
+        "ivschat.send-event"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "kendra/create-index.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "kendra.create-index",
+      "indexed": true,
+      "top": [
+        "kendra.create-index"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "kendra/describe-data-source.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "kendra.describe-data-source",
+      "indexed": true,
+      "top": [
+        "kendra.describe-data-source",
+        "kendra.list-data-sources",
+        "kendra.describe-experience"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "kendra/describe-index.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "kendra.describe-index",
+      "indexed": true,
+      "top": [
+        "kendra.describe-index",
+        "kendra.describe-access-control-configuration",
+        "kendra.describe-query-suggestions-block-list"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "kendra/update-index.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "kendra.update-index",
+      "indexed": true,
+      "top": [
+        "kendra.update-index"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "lakeformation/get-work-unit-results.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "lakeformation.get-work-unit-results",
+      "indexed": true,
+      "top": [
+        "lakeformation.get-work-units",
+        "lakeformation.get-work-unit-results"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "lakeformation/start-transaction.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "lakeformation.start-transaction",
+      "indexed": true,
+      "top": [
+        "lakeformation.start-transaction"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "mediaconnect/create-flow.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "mediaconnect.create-flow",
+      "indexed": true,
+      "top": [
+        "mediaconnect.create-flow",
+        "mediaconnect.add-flow-sources"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "networkmanager/create-vpc-attachment.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "networkmanager.create-vpc-attachment",
+      "indexed": true,
+      "top": [
+        "networkmanager.create-vpc-attachment"
+      ],
+      "added_options": [
+        "--options"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "networkmanager/untag-resource.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "networkmanager.untag-resource",
+      "indexed": true,
+      "top": [
+        "networkmanager.untag-resource"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "omics/create-share.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "omics.create-share",
+      "indexed": true,
+      "top": [
+        "omics.create-share"
+      ],
+      "added_options": [
+        "--share-name"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "payment-cryptography/create-key.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "payment-cryptography.create-key",
+      "indexed": true,
+      "top": [
+        "payment-cryptography.create-key"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "pinpoint/tag-resource.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "pinpoint.tag-resource",
+      "indexed": true,
+      "top": [
+        "pinpoint.list-tags-for-resource"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": false,
+      "hit": false,
+      "miss": "not_in_top_3",
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "redshift/accept-reserved-node-exchange.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "redshift.accept-reserved-node-exchange",
+      "indexed": true,
+      "top": [
+        "redshift.accept-reserved-node-exchange"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "redshift/create-hsm-configuration.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "redshift.create-hsm-configuration",
+      "indexed": true,
+      "top": [
+        "redshift.create-hsm-configuration"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "redshift/delete-hsm-configuration.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "redshift.delete-hsm-configuration",
+      "indexed": true,
+      "top": [
+        "redshift.delete-hsm-configuration",
+        "redshift.create-hsm-configuration"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "redshift/describe-hsm-configurations.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "redshift.describe-hsm-configurations",
+      "indexed": true,
+      "top": [
+        "redshift.describe-hsm-configurations",
+        "redshift.create-hsm-configuration"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "redshift/describe-table-restore-status.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "redshift.describe-table-restore-status",
+      "indexed": true,
+      "top": [
+        "redshift.describe-table-restore-status"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "redshift/restore-table-from-cluster-snapshot.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "redshift.restore-table-from-cluster-snapshot",
+      "indexed": true,
+      "top": [
+        "redshift.restore-table-from-cluster-snapshot",
+        "redshift.restore-from-cluster-snapshot"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "s3control/update-job-status.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "s3control.update-job-status",
+      "indexed": true,
+      "top": [
+        "s3control.update-job-status"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "s3control/update-job-status.rst#2",
+      "target": "awscli==1.46.3",
+      "expected": "s3control.update-job-status",
+      "indexed": true,
+      "top": [
+        "s3control.update-job-status"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "securityhub/batch-get-configuration-policy-associations.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "securityhub.batch-get-configuration-policy-associations",
+      "indexed": true,
+      "top": [
+        "securityhub.batch-get-configuration-policy-associations",
+        "securityhub.get-configuration-policy-association"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "servicediscovery/list-operations.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "servicediscovery.list-operations",
+      "indexed": true,
+      "top": [
+        "servicediscovery.list-operations"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "servicediscovery/tag-resource.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "servicediscovery.tag-resource",
+      "indexed": true,
+      "top": [
+        "servicediscovery.tag-resource"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/deregister-target-from-maintenance-window.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.deregister-target-from-maintenance-window",
+      "indexed": true,
+      "top": [
+        "ssm.deregister-target-from-maintenance-window",
+        "ssm.deregister-task-from-maintenance-window"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/deregister-task-from-maintenance-window.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.deregister-task-from-maintenance-window",
+      "indexed": true,
+      "top": [
+        "ssm.deregister-task-from-maintenance-window"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-executions.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-executions",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-executions"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-executions.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-executions",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-executions"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-executions.rst#2",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-executions",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-executions"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-schedule.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-schedule",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-schedule"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-tasks.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-tasks",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-tasks",
+        "ssm.get-maintenance-window-task"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-tasks.rst#2",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-tasks",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-tasks"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/describe-maintenance-window-tasks.rst#3",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.describe-maintenance-window-tasks",
+      "indexed": true,
+      "top": [
+        "ssm.describe-maintenance-window-tasks",
+        "ssm.get-maintenance-window-task"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/list-associations.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.list-associations",
+      "indexed": true,
+      "top": [
+        "ssm.list-associations"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/list-associations.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.list-associations",
+      "indexed": true,
+      "top": [
+        "ssm.list-associations"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/register-target-with-maintenance-window.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.register-target-with-maintenance-window",
+      "indexed": true,
+      "top": [
+        "ssm.register-target-with-maintenance-window",
+        "ssm.deregister-target-from-maintenance-window"
+      ],
+      "added_options": [
+        "--targets"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "ssm/register-target-with-maintenance-window.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "ssm.register-target-with-maintenance-window",
+      "indexed": true,
+      "top": [
+        "ssm.register-target-with-maintenance-window",
+        "ssm.deregister-target-from-maintenance-window",
+        "ssm.delete-maintenance-window"
+      ],
+      "added_options": [
+        "--targets"
+      ],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "sts/assume-role-with-web-identity.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "sts.assume-role-with-web-identity",
+      "indexed": true,
+      "top": [
+        "sts.assume-role-with-web-identity"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "textract/start-document-analysis.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "textract.start-document-analysis",
+      "indexed": true,
+      "top": [
+        "textract.start-document-analysis"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "textract/start-document-analysis.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "textract.start-document-analysis",
+      "indexed": true,
+      "top": [
+        "textract.start-document-analysis"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "textract/start-document-text-detection.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "textract.start-document-text-detection",
+      "indexed": true,
+      "top": [
+        "textract.start-document-text-detection"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "textract/start-document-text-detection.rst#1",
+      "target": "awscli==1.46.3",
+      "expected": "textract.start-document-text-detection",
+      "indexed": true,
+      "top": [
+        "textract.start-document-text-detection"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "vpc-lattice/deregister-targets.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "vpc-lattice.deregister-targets",
+      "indexed": true,
+      "top": [
+        "vpc-lattice.deregister-targets",
+        "vpc-lattice.register-targets"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "waf-regional/update-ip-set.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "waf-regional.update-ip-set",
+      "indexed": false,
+      "top": [
+        "waf.update-ip-set"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": false,
+      "hit": false,
+      "miss": "answer_not_indexed",
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "waf/update-ip-set.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "waf.update-ip-set",
+      "indexed": true,
+      "top": [
+        "waf.update-ip-set"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    },
+    {
+      "id": "xray/get-sampling-targets.rst#0",
+      "target": "awscli==1.46.3",
+      "expected": "xray.get-sampling-targets",
+      "indexed": true,
+      "top": [
+        "xray.get-sampling-targets",
+        "xray.get-sampling-statistic-summaries"
+      ],
+      "added_options": [],
+      "options_missing": [],
+      "operation_hit": true,
+      "hit": true,
+      "miss": null,
+      "source": "sie",
+      "calls": 3
+    }
+  ]
+}

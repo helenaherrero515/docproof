@@ -25,6 +25,14 @@ Each is reported with a 95% confidence interval.
 
 With 10 to 90 bugs per set, intervals are wide: the pilot's 10 bugs in 800 commands only pin the rate to between 0.68% and 2.29%. The write-up states intervals and avoids claims the sample can't carry. All rates use Wilson intervals.
 
+FR-6 retrieval was measured on December 7, 2026 with `python -m docproof.eval.retrieval --pairs .docproof/eval/drift-pairs.jsonl`, which writes `eval/retrieval.json`. The target of 70% is met: 88 of the 91 scorable pairs have their fix evidence in the reranked top 3, which is 96.7% (95% CI 90.8% to 98.9%). The run made 270 SIE calls.
+- **What counts as a hit:** the chunk of the operation the maintainer's fix calls is in the top 3, and those chunks name every option the fix adds.
+- **Why the bar is low:** the check is easier than it sounds. In 85 of the 91 pairs the fix keeps the operation the broken command already names. A service-model chunk lists every option of its operation, so all 14 pairs whose fix adds an option have it in the top 3.
+- **The three misses:**
+  - a custom command with no chunks (`ec2/wait`);
+  - a fix that moved to another service (`waf-regional`);
+  - one operation outside the top 3 (`pinpoint/tag-resource`).
+
 ## Ablation arms
 
 Three arms on identical snippets and seeds:
