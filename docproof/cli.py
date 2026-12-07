@@ -545,7 +545,11 @@ def fix(args: argparse.Namespace) -> int:
     from docproof.verify.rerun import guarded, rerun
 
     load_env()
-    records = _read_records(args.scan)
+    try:
+        records = _read_records(args.scan)
+    except (OSError, ValueError) as error:
+        print(f"docproof fix: cannot read {args.scan} ({error})", file=sys.stderr)
+        return 1
     wanted = set(args.id)
     missing = wanted - {record["id"] for record in records}
     if missing:

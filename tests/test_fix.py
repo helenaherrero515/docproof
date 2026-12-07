@@ -211,6 +211,16 @@ def test_a_session_that_asks_for_a_person_writes_no_fix(workspace, monkeypatch, 
     assert "fixed 0," in printed and "needs a person 1, failed 0" in printed
 
 
+def test_a_records_file_that_cannot_be_read_is_one_clear_line(workspace, sessions, capsys):
+    Path("scan.jsonl").unlink()
+    assert fix() == 1
+    assert "docproof fix: cannot read scan.jsonl" in capsys.readouterr().err
+    Path("scan.jsonl").write_text("not json\n", encoding="utf-8")
+    assert fix() == 1
+    assert "docproof fix: cannot read scan.jsonl" in capsys.readouterr().err
+    assert sessions == []
+
+
 def test_fix_stops_without_an_api_key(workspace, sessions, monkeypatch, capsys):
     monkeypatch.delenv("GEMINI_API_KEY")
     assert fix() == 1

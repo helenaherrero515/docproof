@@ -52,6 +52,23 @@ Small models on the Superlinked Inference Engine (SIE) handle every snippet: fac
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md).
 
+### Models and where each runs
+
+| Job | Model | Where it runs |
+| --- | --- | --- |
+| Triage what the rules leave undecided: which class | `knowledgator/gliclass-instruct-large-v1.0` (SIE Classify) | SIE Serverless, US region |
+| Triage: probability the doc itself is wrong; check that a fix still matches the prose | `fastino/GLiNER2.5-Decide` (SIE Decide) | SIE Serverless |
+| Evidence index, dense and sparse | `BAAI/bge-m3`, `prithivida/Splade_PP_en_v2` | SIE Serverless; vectors kept on disk under `.docproof/index/` |
+| Evidence ranking | `Qwen/Qwen3-Reranker-4B` | SIE Serverless |
+| Screen doc text for planted instructions before the agent reads it | `Qwen/Qwen3Guard-Gen-4B` (SIE Guard) | SIE Serverless |
+| PDF to Markdown | `docling` | SIE Serverless |
+| Repair, only for confirmed doc bugs | `gemini-3.8-flash` | Gemini API |
+| Triage baseline for ablation arm A1 | `gemini-3.5-flash-lite` | Gemini API |
+| Judge whether a backtest fix matches the maintainers' fix | `gemini-4-carbon` | Gemini API |
+| Run each snippet | AWS CLI 1.46.3 and 2.43.2; Moto for V2 | Local Docker: networking off at V1, the emulator only at V2 |
+
+Every SIE call goes through `docproof/sie.py` and every Gemini call through `docproof/agent/gemini.py`. None of the models has been called live yet; `pytest -m sie -rs` and `pytest -m gemini -rs` check each one once keys are set. The ablation table (arms A0, A1 and A2: who triages, what the repair model reads, and what each costs) joins the Results section when `docproof eval --arms` runs.
+
 ## Safety
 
 The agent's permissions are one file, [`policy.yaml`](policy.yaml). Destructive commands are denied, pushes and PRs wait for a person, every tool call is logged to `audit/actions.jsonl`, and every guard fails closed. See [docs/SAFETY.md](docs/SAFETY.md).
@@ -117,6 +134,8 @@ python -m docproof.eval.backtest --manifest docproof/eval/manifests/aws-cli-drif
 docproof eval scan.jsonl --labels labels.csv --pairs .docproof/eval/drift-pairs.jsonl \
     --arms A0,A1,A2 --limit 60 --docs path/to/docs --readme README.md  # calls Gemini and SIE
 ```
+
+With both keys in `.env`, `bash scripts/live_run.sh` runs the whole live sequence in order: the smoke tests, the sample scan, the three demo cases, the blocked action, the report and the evaluation. It stops at the first failure, and it never pushes.
 
 `pr` commits the verified fixes to a new local branch, shows the diff and pushes only after you type "yes". It needs the `gh` CLI and refuses any destination that is not the fork you named. To rerun the 800-command sample above, see [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#current-state).
 
