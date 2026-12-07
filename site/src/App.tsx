@@ -48,7 +48,14 @@ export default function App() {
       ScrollTrigger.batch(items, {
         start: 'top 90%',
         once: true,
-        onEnter: (els) => gsap.to(els, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'power3.out', stagger: 0.07, overwrite: true }),
+        onEnter: (els) => {
+          // A jump (a nav link, "Back to top") enters everything it skipped at once: show what is
+          // already above the viewport, and keep the stagger of the rest under half a second.
+          const above = els.filter((el) => el.getBoundingClientRect().bottom < 0);
+          const rest = els.filter((el) => !above.includes(el));
+          gsap.set(above, { autoAlpha: 1, y: 0, overwrite: true });
+          gsap.to(rest, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'power3.out', stagger: Math.min(0.07, 0.45 / rest.length), overwrite: true });
+        },
       });
     },
     { scope: root },

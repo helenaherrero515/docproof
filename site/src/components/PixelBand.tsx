@@ -81,7 +81,7 @@ export default function PixelBand({ seed = 77, cellPx = 7 }: { seed?: number; ce
     size();
     if (!prefersReducedMotion()) {
       // The band is only on screen for the last few hundred pixels, so the scan is a timed pass
-      // that plays as it arrives and rewinds when the reader scrolls back up.
+      // that plays once as it arrives; the band then stays verified.
       const state = { scan: -0.12 };
       gsap.to(state, {
         scan: 1.12,
@@ -95,7 +95,7 @@ export default function PixelBand({ seed = 77, cellPx = 7 }: { seed?: number; ce
             request();
           }
         },
-        scrollTrigger: { trigger: canvas, start: 'top 98%', toggleActions: 'play none none reverse' },
+        scrollTrigger: { trigger: canvas, start: 'top 98%', once: true },
       });
     }
     return () => {

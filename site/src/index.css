@@ -276,7 +276,36 @@
   .cmd::before { content: "$"; position: absolute; left: 18px; color: #7F9CFF; }
 
   /* ---------- Footer ---------- */
-  .foot__word { font: 500 clamp(64px, 17.6vw, 236px)/.8 var(--font-sans); letter-spacing: -.065em; white-space: nowrap; }
+  .foot__cell { padding: clamp(22px, 2.4vw, 30px); }
+  @media (min-width: 1024px) { .foot__cell { min-height: 240px; } }
+  .foot__links a {
+    display: grid; grid-template-columns: 36px 1fr auto; align-items: center;
+    padding: 11px 0; border-top: 1px dashed var(--color-line-2);
+    font-size: 15px; font-weight: 500; transition: color .2s ease;
+  }
+  .foot__links li:first-child a { border-top: 0; padding-top: 2px; }
+  .foot__links .n { font: 400 12px/1 var(--font-mono); color: var(--color-ink-3); transition: color .2s ease; }
+  .foot__links .arr { color: var(--color-ink-3); transition: color .2s ease, transform .3s var(--ease-out); }
+  @media (hover: hover) {
+    .foot__links a:hover, .foot__links a:hover .n, .foot__links a:hover .arr { color: var(--color-blue); }
+    .foot__links a:hover .arr { transform: translate(2px, -2px); }
+  }
+
+  /* The wordmark spans the content column: its width is 3.87 times its font size. */
+  .foot__wordwrap { container-type: inline-size; }
+  .foot__word {
+    font: 500 clamp(64px, 17.6vw, 236px)/.8 var(--font-sans); font-size: 25.6cqw;
+    letter-spacing: -.065em; white-space: nowrap; margin-left: -.045em;
+  }
   .foot__word-line { display: block; overflow: hidden; padding-bottom: .04em; }
   .foot__word-line > span { display: inline-block; }
+
+  .foot__meta {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    margin: clamp(22px, 2.6vw, 34px) 0 clamp(28px, 3vw, 40px); padding-top: 16px;
+    border-top: 1px solid var(--color-line);
+  }
+  .foot__top { display: inline-flex; align-items: center; gap: 6px; color: var(--color-navy); transition: color .2s ease; }
+  .foot__top svg { transition: transform .3s var(--ease-out); }
+  @media (hover: hover) { .foot__top:hover { color: var(--color-blue); } .foot__top:hover svg { transform: translateY(-2px); } }
 }

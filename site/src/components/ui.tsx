@@ -5,14 +5,17 @@ export function Label({
   children,
   tone = 'b',
   className = 'mb-[clamp(28px,4vw,48px)]',
+  reveal = true,
 }: {
   children: ReactNode;
   tone?: 'b' | 'o' | 'k';
   className?: string;
+  /** Off when a parent already rises in, so the label doesn't rise twice. */
+  reveal?: boolean;
 }) {
   const toneClass = tone === 'o' ? 'label--o' : tone === 'k' ? 'label--k' : '';
   return (
-    <p className={`label ${toneClass} ${className}`} data-reveal>
+    <p className={`label ${toneClass} ${className}`} data-reveal={reveal || undefined}>
       {children}
     </p>
   );
