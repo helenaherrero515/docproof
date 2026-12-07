@@ -4,11 +4,15 @@ One container per run, dummy credentials, no network at V0 and V1, emulator only
 
 import queue
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from docproof.sandbox import levels, moto, runner, v2
+from docproof.sandbox import fixtures, levels, moto, runner, v2
+from docproof.sandbox.fixtures import Fixture
 from docproof.sandbox.runner import RunResult, SandboxConfig, SandboxError
+
+# Command id -> the files to write under /work before it runs (`fixtures.plan`).
+Fixtures = Mapping[str, Sequence[Fixture]]
 
 # How much of stderr a record keeps. Classification reads less (levels.STDERR_TAIL).
 ERROR_TAIL = 2000
@@ -38,17 +42,33 @@ def run_v1(
     config: SandboxConfig | None = None,
     workers: int = 8,
     on_result: Callable[[int, RunResult | None], None] | None = None,
+    files: Fixtures | None = None,
 ) -> None:
     """Run every command record at V1 and write its `run` section, in place.
 
-    Records of other kinds are left alone. `on_result` is called as each run finishes."""
+    Records of other kinds are left alone. `on_result` is called as each run finishes.
+    `files` (FR-3) are written under /work before the commands they belong to run, and
+    `run.fixtures` lists their paths."""
     commands = [record for record in records if record["kind"] == "command"]
     plans = [levels.plan_v1(record) for record in commands]
-    results = runner.run_many(
-        [argv for argv, _skip in plans], config or SandboxConfig(), workers, on_result
-    )
-    for record, (_argv, skip), result in zip(commands, plans, results, strict=True):
+    written = [
+        _written(record, argv, files) for record, (argv, _) in zip(commands, plans, strict=True)
+    ]
+    argvs = [
+        None if argv is None else fixtures.wrap(argv, these)
+        for (argv, _skip), these in zip(plans, written, strict=True)
+    ]
+    results = runner.run_many(argvs, config or SandboxConfig(), workers, on_result)
+    for record, (_, skip), result, these in zip(commands, plans, results, written, strict=True):
         record["run"] = _run_section(skip, result)
+        if these:
+            record["run"]["fixtures"] = [fixture.path for fixture in these]
+
+
+def _written(record: dict, argv: list[str] | None, files: Fixtures | None) -> Sequence[Fixture]:
+    if argv is None or not files:
+        return ()
+    return files.get(record["id"], ())
 
 
 def _v2_not_run(outcome: str, error: str = "") -> dict:
@@ -105,8 +125,10 @@ def run_v2(
     on_result: Callable[[int, RunResult | None], None] | None = None,
     *,
     server: Callable[[SandboxConfig], moto.MotoServer] = moto.MotoServer,
+    files: Fixtures | None = None,
 ) -> None:
     """Run every command record against the emulator and write its `v2` section, in place.
+    `files` are written before a command runs, as in `run_v1`, and `v2.fixtures` lists them.
 
     Commands on one page build on each other, so the records of one `source.file` run in
     file order against the same emulator state. No state passes from page to page: each
@@ -122,15 +144,24 @@ def run_v2(
     config = config or SandboxConfig()
     commands = [record for record in records if record["kind"] == "command"]
     plans = [v2.plan_v2(record, moto.ENDPOINT) for record in commands]
+    written = [
+        _written(record, argv, files) for record, (argv, _) in zip(commands, plans, strict=True)
+    ]
+    argvs = [
+        None if argv is None else fixtures.wrap(argv, these)
+        for (argv, _skip), these in zip(plans, written, strict=True)
+    ]
     reporting = threading.Lock()
 
     def finish(index: int, result: RunResult | None, section: dict) -> None:
+        if written[index] and result is not None:
+            section["fixtures"] = [fixture.path for fixture in written[index]]
         commands[index]["v2"] = section
         if on_result is not None:
             with reporting:
                 on_result(index, result)
 
-    for argv, _skip in plans:
+    for argv in argvs:
         if argv is not None:
             runner._check_argv(argv)  # bad input raises ValueError before anything starts
     pages: dict[str, list[int]] = {}
@@ -167,7 +198,7 @@ def run_v2(
                 for index in page:
                     if stop.is_set():
                         return
-                    result = runner.run_argv(plans[index][0], emulator.config)
+                    result = runner.run_argv(argvs[index], emulator.config)
                     finish(index, result, _v2_section(result, emulator))
         finally:
             if emulator is not None:

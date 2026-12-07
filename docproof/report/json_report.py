@@ -139,7 +139,8 @@ def status_of(record: dict) -> Status:
     outcome = run.get("outcome")
     if not isinstance(outcome, str) or not outcome:
         return _status("not_run")
-    if outcome.startswith("skipped_"):
+    if outcome.startswith("skipped_") and not _retired_model_ids(record):
+        # FR-13: a Python snippet is not run at V1, but a retired model id in it is a doc bug.
         return _status("skipped", reason=_SKIPPED.get(outcome, outcome))
     if outcome == "sandbox_error":
         return _status("cant_verify", reason="the sandbox could not run it")
@@ -147,6 +148,13 @@ def status_of(record: dict) -> Status:
         if fix:
             return _status("needs_person", reason="a fix exists for a command that passed")
         return _status("passed", _passed_level(record))
+    only = _version_only(record)
+    if only and record.get("target") not in only:
+        # FR-12: another version accepts it. Which one the page targets is a person's call.
+        return _status(
+            "needs_person",
+            reason=f"valid only for {', '.join(only)}: which version does this page target?",
+        )
     step = _next_step(triage)
     if fix and step != "repair":
         # Rule 1: a fix counts only for a snippet that triage sent to repair.
@@ -254,6 +262,47 @@ def to_markdown(report: dict) -> str:
     if totals["by_class"]:
         lines += ["", "## Triage of the failures", "", "| Class | Commands |", "| --- | ---: |"]
         lines += [f"| {code_span(name)} | {count} |" for name, count in totals["by_class"].items()]
+    versioned = [entry for entry in snippets if entry.get("version_only")]
+    if versioned:
+        lines += [
+            "",
+            "## Valid only for some versions",
+            "",
+            "Each passes under the versions named and the CLI rejects it under the others. "
+            "A person says which version the page targets; none is repaired.",
+            "",
+            "| Snippet | Target | Valid only for | Outcome by version |",
+            "| --- | --- | --- | --- |",
+        ]
+        lines += [
+            f"| {code_span(entry['id'])} | {code_span(entry['target'])} "
+            f"| {code_span(', '.join(entry['version_only']))} "
+            f"| {code_span(', '.join(f'{t}: {o}' for t, o in entry['versions'].items()), 200)} |"
+            for entry in versioned
+        ]
+    flagged = [
+        (entry, model)
+        for entry in snippets
+        for model in entry.get("model_ids") or ()
+        if model.get("status") in ("retired", "deprecated")
+    ]
+    if flagged:
+        lines += [
+            "",
+            "## Claude model ids",
+            "",
+            "Each id was checked against the Models API or, without a key, the pinned table "
+            "(FR-13). The replacement is a proposal: no run verified it.",
+            "",
+            "| Snippet | Line | Model id | Status | Proposed replacement | Checked against |",
+            "| --- | ---: | --- | --- | --- | --- |",
+        ]
+        lines += [
+            f"| {code_span(entry['id'])} | {model.get('line') or ''} | {code_span(model['id'])} "
+            f"| {model.get('status')} | {code_span(model.get('replacement') or 'none')} "
+            f"| {'Models API' if model.get('source') == 'models_api' else 'pinned table'} |"
+            for entry, model in flagged
+        ]
     fixes = [entry for entry in snippets if entry.get("fix")]
     if fixes:
         lines += [
@@ -385,7 +434,7 @@ def _repaired(record: dict) -> Status:
         return _status("needs_person", reason=f"the repair session failed: {reason}".rstrip(": "))
     if repair.get("status") == "fixed":
         return _status("cant_verify", reason="repair reported a fix but none is recorded")
-    return _status("doc_bug")
+    return _status("doc_bug", reason=_model_id_proposal(record))
 
 
 def _entry(record: dict) -> dict:
@@ -421,7 +470,46 @@ def _entry(record: dict) -> dict:
         }
     if _section(record, "pr"):
         entry["pr"] = _section(record, "pr")
+    if _section(record, "versions"):
+        entry["versions"] = _section(record, "versions")
+        entry["version_only"] = _version_only(record)
+    found = _model_ids(record)
+    if found:
+        entry["model_ids"] = found
     return entry
+
+
+def _model_ids(record: dict) -> list[dict]:
+    """`facts.model_ids` (FR-13), keeping only entries that can be read."""
+    found = _section(record, "facts").get("model_ids")
+    if not isinstance(found, list):
+        return []
+    keep = ("id", "line", "status", "replacement", "source")
+    return [
+        {key: entry.get(key) for key in keep}
+        for entry in found
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    ]
+
+
+def _retired_model_ids(record: dict) -> list[dict]:
+    return [entry for entry in _model_ids(record) if entry["status"] == "retired"]
+
+
+def _model_id_proposal(record: dict) -> str:
+    """The reason for a snippet with a retired model id: the id and the proposed one."""
+    parts = []
+    for entry in _retired_model_ids(record):
+        replacement = entry.get("replacement")
+        proposal = f"; proposed {replacement}, not verified" if replacement else ""
+        parts.append(f"retired model id {entry['id']}{proposal}")
+    return ". ".join(parts)
+
+
+def _version_only(record: dict) -> list[str]:
+    """The targets of the version matrix the command passes under, when only some do."""
+    only = record.get("version_only")
+    return [str(target) for target in only] if isinstance(only, list) else []
 
 
 def _evidence(record: dict) -> list[str]:
@@ -442,6 +530,11 @@ def _notes(record: dict) -> list[str]:
     v2 = _section(record, "v2")
     if v2:
         notes.append(f"V2 run: {v2.get('outcome')}")
+    only = _version_only(record)
+    if only:
+        runs = _section(record, "versions").items()
+        tried = ", ".join(f"{target}: {outcome}" for target, outcome in runs)
+        notes.append(f"valid only for {', '.join(only)} ({tried})")
     return notes
 
 
@@ -506,6 +599,8 @@ def _totals(records: list[dict], commands: list[dict], snippets: list[dict]) -> 
             1 for r in commands if _section(r, "shape").get("unknown_keys")
         ),
         "repair_sessions": sum(1 for record in commands if _section(record, "repair")),
+        "version_matrix": sum(1 for entry in snippets if "versions" in entry),
+        "version_only": sum(1 for entry in snippets if entry.get("version_only")),
         "cost": cost,
         "usd_per_verified_fix": round(cost["usd"] / fixes, 4) if fixes and "usd" in cost else None,
         "tokens_per_verified_fix": round(tokens / fixes) if fixes and tokens else None,
@@ -534,6 +629,9 @@ def _headline(totals: dict) -> list[tuple[str, str]]:
         ("Outputs with keys the model lacks", totals["outputs_with_unknown_keys"]),
         ("Repair sessions", totals["repair_sessions"]),
     ]
+    if totals["version_matrix"]:
+        rows.append(("Ran under every version of the matrix", totals["version_matrix"]))
+        rows.append(("Valid only for some versions", totals["version_only"]))
     cost = totals["cost"]
     if "usd" in cost:
         rows.append(("Repair cost (USD)", f"{cost['usd']:.4f}"))

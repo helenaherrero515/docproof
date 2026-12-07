@@ -14,10 +14,10 @@ from docproof import __version__, sandbox
 from docproof.agent.gemini import API_KEY_ENV, JUDGE_MODEL, REPAIR_MODEL
 from docproof.extract import facts, shell
 from docproof.ingest import ingest_path
-from docproof.retrieve.sources import aws
-from docproof.sandbox import levels, runner
+from docproof.retrieve.sources import anthropic_models, aws
+from docproof.sandbox import levels, matrix, runner
 from docproof.triage import classify as model_triage
-from docproof.triage import rules
+from docproof.triage import model_ids, rules
 from docproof.verify import shape
 
 COMMANDS = {
@@ -66,6 +66,14 @@ def _add_scan_arguments(sub: argparse.ArgumentParser) -> None:
     )
     sub.add_argument("--out", type=Path, default=Path("scan.jsonl"), help="records, one per line")
     sub.add_argument(
+        "--also-target",
+        action="append",
+        default=[],
+        metavar="TARGET",
+        help="run every command that ran at V1 again under this tool version too, and flag "
+        "the commands only some versions accept (repeatable, e.g. awscli==2.43.2)",
+    )
+    sub.add_argument(
         "--sample-from",
         type=Path,
         help="run only the commands listed in this JSONL file (rows with file and idx, or id)",
@@ -82,6 +90,12 @@ def _add_scan_arguments(sub: argparse.ArgumentParser) -> None:
         "--model-triage",
         action="store_true",
         help="send the failures the rules leave undecided to SIE (needs SIE_API_KEY)",
+    )
+    sub.add_argument(
+        "--fixtures",
+        action="store_true",
+        help="before a command runs, write the files it reads with file:// into /work, "
+        "when its page shows them (FR-3)",
     )
 
 
@@ -295,6 +309,39 @@ def _check_shapes(records: list[dict], models: aws.ServiceModels) -> int:
     return compared
 
 
+def _check_model_ids(records: list[dict]) -> str:
+    """FR-13: write `facts.model_ids` on every Python snippet that passes a Claude model id
+    to the Anthropic SDK, whether it ran or only parsed, and triage a retired one as a doc
+    bug. The replacement is a proposal: no `fix` is written. The Models API is read only
+    when `ANTHROPIC_API_KEY` is in the environment and some snippet names an id. Returns
+    the line for the scan summary, or "" when no snippet names one."""
+    python = [
+        record
+        for record in records
+        if (record.get("language") or "").lower() in model_ids.PYTHON
+        and model_ids.find(record.get("code") or "")
+    ]
+    if not python:
+        return ""
+    lookup, source = anthropic_models.from_env()
+    found = retired = flagged = 0
+    for record in python:
+        entries = model_ids.check(record, lookup)
+        record.setdefault("facts", {})["model_ids"] = entries
+        found += len(entries)
+        retired += sum(1 for entry in entries if entry["status"] == "retired")
+        triage = model_ids.classify(entries)
+        if triage and "triage" not in record:
+            record["triage"] = triage
+            flagged += 1
+    where = "the Models API" if source == "models_api" else "the pinned table"
+    return (
+        f"Claude model ids: {found} in {len(python)} Python snippets, checked against {where}; "
+        f"{retired} retired, {flagged} snippets triaged doc_bug ({model_ids.RULE}), "
+        "replacements proposed, not verified"
+    )
+
+
 def _triage_with_models(undecided: list[dict]) -> None:
     """Model triage through SIE for the failures no rule settled. Stops at the first error:
     an unavailable model is never read as a class."""
@@ -327,6 +374,20 @@ def _summary(selected: list[dict]) -> str:
         f"next step: {routes['repair']} to repair, {routes['human']} to a person, "
         f"{routes['report']} reported as not a doc bug, {classes['undecided']} undecided"
     )
+    return "\n".join(lines)
+
+
+def _matrix_summary(ran: list[dict], targets: list[str], elapsed: float) -> str:
+    flagged = [record for record in ran if record.get("version_only")]
+    lines = [
+        f"version matrix: ran {len(ran)} commands again at V1 under {', '.join(targets)} "
+        f"in {elapsed:.0f}s; {len(flagged)} valid only for some versions"
+    ]
+    only = Counter(", ".join(record["version_only"]) for record in flagged)
+    lines += [f"  valid only for {name:<28}{count:>6}" for name, count in only.most_common()]
+    asked = sum(1 for record in flagged if record["target"] not in record["version_only"])
+    if flagged:
+        lines.append(f"{asked} of them fail under their own target and go to a person")
     return "\n".join(lines)
 
 
@@ -364,7 +425,12 @@ def _ingest(args: argparse.Namespace) -> list[dict] | None:
     return records
 
 
-def _run_v2(selected: list[dict], config: runner.SandboxConfig, workers: int) -> list[dict]:
+def _run_v2(
+    selected: list[dict],
+    config: runner.SandboxConfig,
+    workers: int,
+    files: sandbox.Fixtures | None = None,
+) -> list[dict]:
     """Run what passed V1 against the emulator, write the `v2` sections and triage what
     the emulator could not run. Returns the records that ran."""
     passed = [record for record in selected if record["run"]["outcome"] in PASSED]
@@ -376,7 +442,7 @@ def _run_v2(selected: list[dict], config: runner.SandboxConfig, workers: int) ->
         if done % 50 == 0 or done == len(passed):
             print(f"  ran {done}/{len(passed)} at V2", file=sys.stderr)
 
-    sandbox.run_v2(passed, config, max(1, min(workers, V2_WORKERS)), progress)
+    sandbox.run_v2(passed, config, max(1, min(workers, V2_WORKERS)), progress, files=files)
     for record in passed:
         triage = rules.classify_v2(record)
         if triage:
@@ -402,8 +468,18 @@ def scan(args: argparse.Namespace) -> int:
         print(f"{unsure} commands come from a low-confidence conversion and go to a person")
 
     config = runner.SandboxConfig(image=_image(args, args.target), timeout_seconds=args.timeout)
+    if args.also_target and args.image:
+        print("docproof scan: --image names one image, so it cannot be used with --also-target",
+              file=sys.stderr)  # fmt: skip
+        return 1
+    matrix_configs = {
+        target: runner.SandboxConfig(image=_image(args, target), timeout_seconds=args.timeout)
+        for target in dict.fromkeys(args.also_target)
+        if target != args.target
+    }
     try:
-        runner.check_ready(config)
+        for ready in (config, *matrix_configs.values()):
+            runner.check_ready(ready)
         if args.level == "V2":
             sandbox.moto.check_ready()
     except runner.SandboxError as error:
@@ -418,8 +494,13 @@ def scan(args: argparse.Namespace) -> int:
         if done % 50 == 0 or done == len(selected):
             print(f"  ran {done}/{len(selected)}", file=sys.stderr)
 
+    files = None
+    if args.fixtures:
+        files = sandbox.fixtures.plan(records, sandbox.fixtures.reader(args.path))
+        given = sum(1 for record in selected if record["id"] in files)
+        print(f"fixtures: {given} of the {len(selected)} commands get files their page shows")
     started = time.monotonic()
-    sandbox.run_v1(selected, config, args.workers, progress)
+    sandbox.run_v1(selected, config, args.workers, progress, files)
     elapsed = time.monotonic() - started
     models = _service_models(args, args.target)
     lookup = (lambda argv: aws.inspect_command(models, argv)) if models else None
@@ -430,16 +511,26 @@ def scan(args: argparse.Namespace) -> int:
             record["triage"] = triage
         elif not _passed_or_skipped(record):
             undecided.append(record)
+    model_id_line = _check_model_ids(selected)
     if args.model_triage:
         load_env()
         _triage_with_models(undecided)
     compared = _check_shapes(records, models) if models else 0
 
+    ran_matrix: list[dict] | None = None
+    if matrix_configs:
+        matrix_started = time.monotonic()
+        try:
+            ran_matrix = matrix.run_matrix(selected, matrix_configs, args.workers, files=files)
+        except runner.SandboxError as error:
+            print(f"docproof scan: the version matrix did not run ({error})", file=sys.stderr)
+        matrix_elapsed = time.monotonic() - matrix_started
+
     ran_v2: list[dict] | None = None
     if args.level == "V2":
         v2_started = time.monotonic()
         try:
-            ran_v2 = _run_v2(selected, config, args.workers)
+            ran_v2 = _run_v2(selected, config, args.workers, files)
         except runner.SandboxError as error:
             # The V1 results stand; nothing is claimed at V2.
             print(f"docproof scan: V2 did not run ({error})", file=sys.stderr)
@@ -454,6 +545,8 @@ def scan(args: argparse.Namespace) -> int:
         f"in {elapsed:.0f}s ({per_command:.2f} s per command, {args.workers} workers)"
     )
     print(_summary(selected))
+    if ran_matrix is not None:
+        print(_matrix_summary(ran_matrix, list(matrix_configs), matrix_elapsed))
     if ran_v2 is not None:
         print(f"ran {len(ran_v2)} commands at V2 against the emulator in {v2_elapsed:.0f}s")
         print(_v2_summary(ran_v2))
@@ -463,6 +556,8 @@ def scan(args: argparse.Namespace) -> int:
             f"documented outputs compared with the service model: {compared}, "
             f"{drifted} with keys the model does not have"
         )
+    if model_id_line:
+        print(model_id_line)
     print(f"wrote {len(written)} records to {args.out}")
     return 0
 
@@ -512,6 +607,35 @@ def _sandbox_runner(config: runner.SandboxConfig):
     return run
 
 
+def _version_question(record: dict) -> str:
+    """The question for a person when the version matrix found that the command passes
+    only under other targets than its own, else ""."""
+    only = record.get("version_only")
+    if not isinstance(only, list) or not only or record.get("target") in only:
+        return ""
+    return f"valid only for {', '.join(map(str, only))}: which version does this page target?"
+
+
+def _retired_model_proposal(record: dict) -> str:
+    """For a snippet triaged by `retired_model_id` (FR-13): the replacements to propose to
+    a person, else "". The replacement is known, and a Python snippet is checked only at V0,
+    so no repair session could verify it: a person applies it."""
+    if (record.get("triage") or {}).get("rule") != "retired_model_id":
+        return ""
+    found = (record.get("facts") or {}).get("model_ids") or []
+    pairs = [
+        f"{entry.get('id')} -> {entry.get('replacement') or 'no known replacement'}"
+        for entry in found
+        if isinstance(entry, dict) and entry.get("status") == "retired"
+    ]
+    return f"retired model id ({'; '.join(pairs) or 'see facts.model_ids'}): a person applies it"
+
+
+def _person_question(record: dict) -> str:
+    """Why a person decides this record instead of a repair session, else ""."""
+    return _version_question(record) or _retired_model_proposal(record)
+
+
 def _hand_over(record: dict, reason: str) -> None:
     """Send a snippet to a person without starting a repair session."""
     record["repair"] = {"status": "needs_human", "reason": reason, "attempts": 0, "cost": {}}
@@ -555,6 +679,14 @@ def fix(args: argparse.Namespace) -> int:
     if missing:
         print(f"docproof fix: not in {args.scan}: {', '.join(sorted(missing))}", file=sys.stderr)
         return 1
+    # FR-12: a command that only another tool version accepts is a question for a person,
+    # whatever triage said. It is never repaired.
+    # FR-13: a retired model id has a known replacement that only a person can apply.
+    versioned = [
+        record
+        for record in records
+        if _person_question(record) and (not wanted or record["id"] in wanted)
+    ]
     # Rule 1: only what triage sends to repair. Naming an id does not skip triage.
     chosen = [
         record
@@ -562,9 +694,17 @@ def fix(args: argparse.Namespace) -> int:
         if "triage" in record
         and model_triage.route(record["triage"]) == "repair"
         and (not wanted or record["id"] in wanted)
+        and not _person_question(record)
     ]
     print(f"read {len(records)} records, {len(chosen)} triaged for repair")
+    for record in versioned:
+        _hand_over(record, _person_question(record))
+        print(f"  {record['id']}: needs_human ({_person_question(record)})")
     if not chosen:
+        if versioned:
+            _write_records(args.out, records)
+            print(f"{len(versioned)} handed to a person without a repair session; "
+                  f"wrote {len(records)} records to {args.out}")  # fmt: skip
         return 0
     if not os.environ.get(API_KEY_ENV, "").strip():
         print(f"docproof fix: {API_KEY_ENV} is not set (see .env.example)", file=sys.stderr)
@@ -599,7 +739,7 @@ def fix(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     audit = AuditLog(policy.audit_log)
-    statuses: Counter = Counter()
+    statuses: Counter = Counter(needs_human=len(versioned))
     indexes: dict = {}  # target -> the SIE index over its service models
     for record in chosen:
         conversion = record.get("conversion") or {}
