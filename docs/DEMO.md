@@ -33,7 +33,7 @@ Four minutes, covering every item the track's demo list asks for, in the order a
 - [ ] README covers the SIE models used, where each runs, and the ablation table (models and where each runs: done; the ablation table needs a live `docproof eval --arms`)
 - [x] README names the closest product (Mintlify Autopilot) and what DocProof does that it doesn't
 - [x] Architecture diagram, `policy.yaml` and a sample of `audit/actions.jsonl` in the repo: [`audit/sample-live-run.jsonl`](../audit/sample-live-run.jsonl), the 15 lines of the December 7 demo run, with the injection screen's `deny` and two `ask` lines from the prose check
-- [ ] Four-minute demo video linked from the README
+- [x] Four-minute demo video linked from the README: [DocProof-demo-final.mp4](https://github.com/helenaherrero515/docproof/releases/download/demo-video/DocProof-demo-final.mp4), a release asset (4:02)
 - [x] SIE console account with a US-region key; the $500 grant request waits until after round one
 - [ ] Kiro RSVP form filled in before it closes on December 5, with the email that should get the $20 credit
 - [x] Cutoff confirmed: near 01:50 on December 8 UTC+8, 17:50 UTC on December 7 ([TRACK_BRIEF.md](TRACK_BRIEF.md#timeline))
