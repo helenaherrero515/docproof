@@ -80,6 +80,8 @@
   .grad-o { background-image: linear-gradient(90deg, #FF5B14, #FF9C6E); }
   .grad-b { background-image: linear-gradient(90deg, #1F4EF5, #7F9CFF); }
   .h2 { font: 450 clamp(28px, 3.2vw, 44px)/1.08 var(--font-sans); letter-spacing: -.032em; text-wrap: balance; }
+  /* SplitText line masks: room for descenders, which the mask would otherwise clip. */
+  .h2-line-mask { padding-bottom: .12em; margin-bottom: -.12em; }
   .p { max-width: 52ch; font-size: 15px; line-height: 1.6; color: var(--color-ink-2); text-wrap: pretty; }
   .label {
     display: flex; align-items: center; gap: 10px;
@@ -119,7 +121,7 @@
     background-size: 16px 16px;
     background-position: 8px 8px;
   }
-  .hero__art { position: absolute; inset: 0; }
+  .hero__art { position: absolute; inset: 0; pointer-events: none; } /* the section feeds the pointer to the scene */
   @media (max-width: 759px) { .hero { min-height: 0; padding-bottom: 300px; } }
 
   /* ---------- Grids of cells; the hairlines glow under the cursor ---------- */
@@ -141,13 +143,6 @@
   .ico { width: 30px; height: 30px; border: 1px solid var(--color-line-2); display: grid; place-items: center; color: var(--color-navy); }
 
   /* ---------- Waffle ---------- */
-  .waffle { width: 100%; height: auto; }
-  .waffle rect { transition: opacity .25s ease; }
-  .w-ok { fill: #E5E7EC; } .w-file { fill: var(--color-peri); } .w-bug { fill: var(--color-orange); }
-  .w-ph { fill: var(--color-blue); } .w-skip { fill: #9A9EA6; } .w-und { fill: var(--color-ink); }
-  .waffle[data-focus] rect { opacity: .12; }
-  .waffle[data-focus="ok"] .w-ok, .waffle[data-focus="file"] .w-file, .waffle[data-focus="bug"] .w-bug,
-  .waffle[data-focus="ph"] .w-ph, .waffle[data-focus="skip"] .w-skip, .waffle[data-focus="und"] .w-und { opacity: 1; }
   .sw { width: 10px; height: 10px; }
   .sw.w-ok { background: #E5E7EC; } .sw.w-file { background: var(--color-peri); } .sw.w-bug { background: var(--color-orange); }
   .sw.w-ph { background: var(--color-blue); } .sw.w-skip { background: #9A9EA6; } .sw.w-und { background: var(--color-ink); }
@@ -195,6 +190,14 @@
   @media (hover: hover) { .tab[data-state="inactive"]:hover { background: var(--color-lav); } }
   .case[data-state="active"] { animation: panel-in .3s var(--ease-out); }
   @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
+  /* The case file plays in: plain lines slide in, changed lines wipe across, then the log rows. */
+  .proof[data-armed]:not([data-seen]) .case .ln, .proof[data-armed]:not([data-seen]) .log > li { opacity: 0; }
+  .proof[data-seen] .case[data-state="active"] .ln { animation: ln-in .5s var(--ease-out) both; animation-delay: calc(120ms + var(--i, 0) * 80ms); }
+  .proof[data-seen] .case[data-state="active"] .ln.del,
+  .proof[data-seen] .case[data-state="active"] .ln.add { animation-name: ln-wipe; animation-duration: .6s; }
+  .proof[data-seen] .case[data-state="active"] .log > li { animation: ln-in .55s var(--ease-out) both; animation-delay: calc(300ms + var(--i, 0) * 70ms); }
+  @keyframes ln-in { from { opacity: 0; transform: translateX(-10px); } }
+  @keyframes ln-wipe { from { clip-path: inset(0 100% 0 0); } }
 
   .code { align-self: start; min-width: 0; border: 1px solid var(--color-line-2); background: #FBFBFC; }
   .code__bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 11px 16px; border-bottom: 1px solid var(--color-line-2); font: 500 12px/1.4 var(--font-mono); color: var(--color-ink-3); background: #fff; }

@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import { bayer, colorIndex, densityAt, hueAt, noise2, PALETTE, ridgeAt, sizeStep } from '../lib/field';
-import { prefersReducedMotion, ScrollTrigger, useGSAP } from '../lib/motion';
+import { bayer, colorIndex, densityAt, edgeAt, hueAt, noise2, PALETTE, ridgeAt, sizeStep, streakAt } from '../lib/field';
+import { gsap, prefersReducedMotion, useGSAP } from '../lib/motion';
 
 /**
- * A flat pixel band at the foot of the page. It starts half orange, half blue,
- * and is all blue by the time the reader reaches the bottom.
+ * A flat pixel band at the foot of the page. It starts orange on the left and blue on the right;
+ * as the reader reaches the bottom, the same verify scan as the hero crosses it and leaves it all blue.
  */
 export default function PixelBand({ seed = 77, cellPx = 7 }: { seed?: number; cellPx?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -14,33 +14,52 @@ export default function PixelBand({ seed = 77, cellPx = 7 }: { seed?: number; ce
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     const n = noise2(seed), n2 = noise2(seed + 7);
-    let W = 0, H = 0, cell = 7, cols = 0, rows = 0, sweep = 0;
+    let W = 0, H = 0, cell = 7;
+    let scan = -1, drawn = NaN, raf = 0;
+    // Cached per resize: x, y, square size in pixels, base hue and scan edge for every lit cell.
+    let xs = new Float32Array(0), ys = xs, zs = xs, hues = xs, edges = xs, sizes = xs;
 
-    const draw = () => {
-      if (!cols) return;
-      const buckets: number[][] = PALETTE.map(() => []);
+    const sample = () => {
+      const cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
+      const out: number[][] = [[], [], [], [], [], []];
       for (let i = 0; i < cols; i++) {
         const u = (i + 0.5) / cols, X = (i + 0.5) / rows;
         const ridge = ridgeAt(u, 0, n);
         for (let j = 0; j < rows; j++) {
           const Y = (j + 0.5) / rows, b = bayer(i, j);
-          const d = densityAt(u, X, Y, Y, ridge, 0, n, n2);
+          const d = densityAt(u, X, Y, Y, ridge, 0, n, streakAt(X, Y, n2));
           const s = d > 0 ? sizeStep(d + b * 0.22) : 0;
-          if (s) buckets[colorIndex(hueAt(u, X, Y, b, n2) + sweep, s)].push(i * cell, j * cell, s);
+          if (!s) continue;
+          const z = s === 1 ? cell : Math.max(1, Math.round(cell * s));
+          const off = (cell - z) >> 1;
+          out[0].push(i * cell + off);
+          out[1].push(j * cell + off);
+          out[2].push(z);
+          out[3].push(hueAt(u, X, Y, b, n2));
+          out[4].push(edgeAt(u, X, Y, b, n2));
+          out[5].push(s);
         }
       }
+      [xs, ys, zs, hues, edges, sizes] = out.map((a) => Float32Array.from(a));
+    };
+
+    const draw = () => {
+      raf = 0;
+      if (drawn === scan) return;
+      drawn = scan;
+      const paths = PALETTE.map(() => new Path2D());
+      for (let k = 0; k < xs.length; k++) {
+        const c = edges[k] < scan ? colorIndex(1, sizes[k]) : colorIndex(hues[k], sizes[k]);
+        paths[c].rect(xs[k], ys[k], zs[k], zs[k]);
+      }
       ctx.clearRect(0, 0, W, H);
-      buckets.forEach((a, c) => {
-        if (!a.length) return;
+      paths.forEach((path, c) => {
         ctx.fillStyle = PALETTE[c];
-        ctx.beginPath();
-        for (let m = 0; m < a.length; m += 3) {
-          const z = a[m + 2] === 1 ? cell : Math.max(1, Math.round(cell * a[m + 2]));
-          const off = (cell - z) >> 1;
-          ctx.rect(a[m] + off, a[m + 1] + off, z, z);
-        }
-        ctx.fill();
+        ctx.fill(path);
       });
+    };
+    const request = () => {
+      if (!raf) raf = requestAnimationFrame(draw);
     };
 
     const size = () => {
@@ -52,8 +71,8 @@ export default function PixelBand({ seed = 77, cellPx = 7 }: { seed?: number; ce
       canvas.width = W;
       canvas.height = H;
       cell = Math.max(3, Math.round((r.width < 600 ? cellPx - 2 : cellPx) * dpr));
-      cols = Math.ceil(W / cell);
-      rows = Math.ceil(H / cell);
+      sample();
+      drawn = NaN;
       draw();
     };
 
@@ -61,17 +80,28 @@ export default function PixelBand({ seed = 77, cellPx = 7 }: { seed?: number; ce
     ro.observe(canvas);
     size();
     if (!prefersReducedMotion()) {
-      ScrollTrigger.create({
-        trigger: canvas,
-        start: 'top bottom',
-        end: 'bottom bottom',
-        onUpdate: (st) => {
-          sweep = st.progress * 1.2;
-          draw();
+      // The band is only on screen for the last few hundred pixels, so the scan is a timed pass
+      // that plays as it arrives and rewinds when the reader scrolls back up.
+      const state = { scan: -0.12 };
+      gsap.to(state, {
+        scan: 1.12,
+        duration: 2.4,
+        ease: 'power1.inOut',
+        onUpdate: () => {
+          // Quantised so the band only redraws when the scan has moved about a cell.
+          const next = Math.round(state.scan * 200) / 200;
+          if (next !== scan) {
+            scan = next;
+            request();
+          }
         },
+        scrollTrigger: { trigger: canvas, start: 'top 98%', toggleActions: 'play none none reverse' },
       });
     }
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+    };
   }, []);
 
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden="true" />;

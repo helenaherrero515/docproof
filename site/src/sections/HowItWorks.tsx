@@ -36,13 +36,18 @@ export default function HowItWorks() {
   useGSAP(
     () => {
       const steps = gsap.utils.toArray<HTMLElement>('.step');
+      const setBar = gsap.quickSetter(bar.current, 'scaleX');
+      let shown = -1;
       const show = (p: number) => {
+        setBar(p);
         const idx = Math.min(steps.length - 1, Math.floor(p * steps.length));
+        // Restyle the grid only when the stage changes, not on every scroll event.
+        if (idx === shown) return;
+        shown = idx;
         steps.forEach((s, i) => {
           s.dataset.state = i < idx ? 'done' : i === idx ? 'current' : 'todo';
         });
         if (counter.current) counter.current.textContent = String(idx + 1).padStart(2, '0');
-        gsap.set(bar.current, { scaleX: p });
       };
       if (prefersReducedMotion()) {
         show(1);

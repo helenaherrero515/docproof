@@ -13,7 +13,7 @@ const LINKS = [
 
 export default function Nav() {
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-[10px] backdrop-saturate-150">
+    <header className="sticky top-0 z-40 border-b border-line bg-white/[.97]">
       <div className="mx-auto flex h-[60px] w-[min(1240px,calc(100%-24px))] items-center justify-between gap-6 px-1 md:w-[min(1240px,calc(100%-64px))]">
         <a href="#top" className="inline-flex items-center gap-[9px] text-[17px] font-medium tracking-[-0.03em]" aria-label="DocProof, back to top">
           <Mark className="h-[17px] w-5" />

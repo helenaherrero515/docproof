@@ -66,19 +66,29 @@ export function ridgeAt(u: number, t: number, n: Noise): number {
   );
 }
 
-/** Density at a cell. X and Y are isotropic (Y is 0..1 down the canvas); yt is Y within the band. */
-export function densityAt(u: number, X: number, Y: number, yt: number, ridge: number, t: number, n: Noise, n2: Noise): number {
+/** Streaks through the terrain: 0.3 inside a streak, 1 elsewhere. Static, so sample it once per layout. */
+export const streakAt = (X: number, Y: number, n2: Noise) => (Math.sin((X - Y * 1.7) * 10 + fbm(n2, X * 2, Y * 2) * 5) > 0.72 ? 0.3 : 1);
+
+/**
+ * Density at a cell. X and Y are isotropic (Y is 0..1 down the canvas); yt is Y within the band.
+ * `streak` is `streakAt(X, Y, n2)`; only the fbm term here moves with time.
+ */
+export function densityAt(u: number, X: number, Y: number, yt: number, ridge: number, t: number, n: Noise, streak: number): number {
   const below = yt - ridge;
   if (below <= 0) return 0;
   const m = Math.min(1, below / 0.3);
-  let d = m * m * (3 - 2 * m);
-  d *= 0.45 + 0.8 * fbm(n, X * 3.4 + t, Y * 3.4 - t * 0.6);
-  if (Math.sin((X - Y * 1.7) * 10 + fbm(n2, X * 2, Y * 2) * 5) > 0.72) d *= 0.3;
+  const d = m * m * (3 - 2 * m) * (0.45 + 0.8 * fbm(n, X * 3.4 + t, Y * 3.4 - t * 0.6)) * streak;
   return d + 0.45 * u * u * yt;
 }
 
 /** Hue runs 0..1 left to right, roughened by noise and the dither. See `colorIndex` for the split. */
 export const hueAt = (u: number, X: number, Y: number, b: number, n2: Noise) => u + (n2(X * 2.2 + 40, Y * 2.2) - 0.5) * 0.4 + b * 0.12;
+
+/**
+ * Where a cell sits across the field for the verify scan: u, roughened by the dither and noise
+ * so the scan front is a ragged pixel edge rather than a straight line.
+ */
+export const edgeAt = (u: number, X: number, Y: number, b: number, n2: Noise) => u + b * 0.035 + (n2(X * 6 + 9, Y * 6) - 0.5) * 0.08;
 
 /** Pale, mid and full orange, then the same three in blue. */
 export const PALETTE = ['#FFC4A6', '#FF8A50', '#FF5B14', '#B4C3FF', '#5C82FF', '#1F4EF5'] as const;

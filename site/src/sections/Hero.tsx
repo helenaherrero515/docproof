@@ -12,8 +12,6 @@ export default function Hero() {
   const h1 = useRef<HTMLHeadingElement>(null);
   const copy = useRef<HTMLDivElement>(null);
   const fine = hasFinePointer();
-  // The hover repair and the scroll sweep are both off under reduced motion, so is their hint.
-  const interactive = fine && !prefersReducedMotion();
 
   // The voxel band starts under the headline (under the buttons on narrow screens).
   // Offsets, not bounding boxes, so the intro and parallax transforms don't move it.
@@ -36,15 +34,16 @@ export default function Hero() {
         .timeline({ defaults: { ease: 'power4.out' } })
         .from('.h1-line > span', { yPercent: 110, duration: 1.1, stagger: 0.12 })
         .from('[data-hero-fade]', { autoAlpha: 0, y: 16, duration: 0.8, stagger: 0.08 }, '-=0.7')
-        .to(heroStore, { intro: 1, duration: 1.8, ease: 'power2.inOut' }, 0.15);
+        .to(heroStore, { intro: 1, duration: 1.8, ease: 'power2.inOut', onUpdate: () => heroStore.wake() }, 0.15);
 
-      // Scroll: the field is repaired and tilts back while the text drifts up.
+      // Scroll: a verify scan crosses the field and it tilts back while the text drifts up.
       ScrollTrigger.create({
         trigger: ref.current,
         start: 'top top',
         end: 'bottom top',
         onUpdate: (st) => {
           heroStore.scroll = st.progress;
+          heroStore.wake();
         },
       });
       gsap.to(text.current, {
@@ -65,9 +64,12 @@ export default function Hero() {
       heroStore.pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
       heroStore.pointer.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
       heroStore.pointer.on = true;
+      heroStore.pointer.v++;
+      heroStore.wake();
     };
     const leave = () => {
       heroStore.pointer.on = false;
+      heroStore.wake();
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerleave', leave);
@@ -113,11 +115,6 @@ export default function Hero() {
           </div>
         </div>
       </div>
-      {interactive && (
-        <p data-hero-fade className="mono-s absolute bottom-4 right-[var(--px)] z-[1] hidden bg-ink px-2.5 py-2 text-white md:block">
-          Hover the orange to repair it · scroll to verify
-        </p>
-      )}
     </section>
   );
 }

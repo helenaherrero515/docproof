@@ -9,7 +9,7 @@ import Safety from './sections/Safety';
 import Models from './sections/Models';
 import Start from './sections/Start';
 import Footer from './sections/Footer';
-import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from './lib/motion';
+import { gsap, prefersReducedMotion, ScrollTrigger, SplitText, useGSAP } from './lib/motion';
 import { useSpotlight } from './lib/useSpotlight';
 
 export default function App() {
@@ -23,8 +23,27 @@ export default function App() {
       document.fonts?.ready.then(() => ScrollTrigger.refresh());
       if (prefersReducedMotion()) return;
 
-      // Labels, headings, list rows and panels rise in as they enter, in small batches.
-      const items = gsap.utils.toArray<HTMLElement>('[data-reveal]');
+      // Section headings rise line by line from behind a mask. autoSplit re-splits once the web
+      // font loads and when the width changes; the animation returned from onSplit carries over.
+      gsap.utils.toArray<HTMLElement>('.h2').forEach((h) => {
+        SplitText.create(h, {
+          type: 'lines',
+          mask: 'lines',
+          linesClass: 'h2-line',
+          autoSplit: true,
+          onSplit: (self) =>
+            gsap.from(self.lines, {
+              yPercent: 112,
+              duration: 1.05,
+              ease: 'power4.out',
+              stagger: 0.09,
+              scrollTrigger: { trigger: h, start: 'top 90%', once: true },
+            }),
+        });
+      });
+
+      // Labels, paragraphs, list rows and panels rise in as they enter, in small batches.
+      const items = gsap.utils.toArray<HTMLElement>('[data-reveal]:not(.h2)');
       gsap.set(items, { autoAlpha: 0, y: 22 });
       ScrollTrigger.batch(items, {
         start: 'top 90%',

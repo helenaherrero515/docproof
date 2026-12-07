@@ -1,6 +1,10 @@
-import type { ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Head, Label } from '../components/ui';
+import { prefersReducedMotion, ScrollTrigger, useGSAP } from '../lib/motion';
+
+/** Stagger index for the CSS entrance of a line or log row (see .proof in index.css). */
+const nth = (i: number) => ({ '--i': i }) as CSSProperties;
 
 type Line = [kind: '' | 'del' | 'add', text: string];
 
@@ -21,7 +25,7 @@ function CodeLines({ lines }: { lines: Line[] }) {
     <div className="code__body">
       <code>
         {lines.map(([kind, text], i) => (
-          <span key={i} className={`ln ${kind}`}>
+          <span key={i} className={`ln ${kind}`} style={nth(i)}>
             {text}
           </span>
         ))}
@@ -33,8 +37,8 @@ function CodeLines({ lines }: { lines: Line[] }) {
 function Log({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <ol className="log">
-      {rows.map(([k, v]) => (
-        <li key={k}>
+      {rows.map(([k, v], i) => (
+        <li key={k} style={nth(i)}>
           <span className="k">{k}</span>
           <p>{v}</p>
         </li>
@@ -46,8 +50,27 @@ function Log({ rows }: { rows: [string, ReactNode][] }) {
 const PANEL = 'case grid gap-[clamp(24px,3vw,48px)] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]';
 
 export default function Proof() {
+  const ref = useRef<HTMLElement>(null);
+
+  // Scroll: the first case file plays in when it reaches the reader; after that, each tab change
+  // replays it. The motion is CSS keyframes keyed on [data-seen] and the active panel.
+  useGSAP(
+    () => {
+      const el = ref.current;
+      if (!el || prefersReducedMotion()) return;
+      el.setAttribute('data-armed', '');
+      ScrollTrigger.create({
+        trigger: el.querySelector('.case'),
+        start: 'top 80%',
+        once: true,
+        onEnter: () => el.setAttribute('data-seen', ''),
+      });
+    },
+    { scope: ref },
+  );
+
   return (
-    <section id="proof" className="sec" aria-labelledby="proof-h">
+    <section ref={ref} id="proof" className="sec proof" aria-labelledby="proof-h">
       <Label>Proof</Label>
       <Head id="proof-h" title="Every Fix Ships With Its Proof">
         Three case files from the live run on December 7, 2026, checked against <code>awscli==1.46.3</code>. Each fix is rerun on its own, and the level it reaches is the only label it gets.

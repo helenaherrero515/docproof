@@ -55,7 +55,7 @@ export default function Footer() {
       </p>
       <div className="mt-7 flex flex-wrap justify-between gap-x-6 gap-y-2">
         <span className="mono-s">MIT License</span>
-        <span className="mono-s">DocProof is a working name</span>
+        <span className="mono-s">HLN @ Infer-a-Thon</span>
       </div>
       <div className="relative mx-[calc(-1*var(--px))] mt-6 h-[150px]">
         <PixelBand />
