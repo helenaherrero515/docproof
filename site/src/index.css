@@ -291,21 +291,43 @@
     .foot__links a:hover .arr { transform: translate(2px, -2px); }
   }
 
-  /* The wordmark spans the content column: its width is 3.87 times its font size. */
+  /* The wordmark spans the content column: split into letters (no kerning between them) it is
+     about 3.97 times as wide as its font size. */
   .foot__wordwrap { container-type: inline-size; }
   .foot__word {
-    font: 500 clamp(64px, 17.6vw, 236px)/.8 var(--font-sans); font-size: 25.6cqw;
+    font: 500 clamp(64px, 17.6vw, 236px)/.8 var(--font-sans); font-size: 25cqw;
     letter-spacing: -.065em; white-space: nowrap; margin-left: -.045em;
   }
   .foot__word-line { display: block; overflow: hidden; padding-bottom: .04em; }
   .foot__word-line > span { display: inline-block; }
+  /* One span per letter. Each paints its slice of its word's gradient (--ww and --lx are measured
+     in Footer.tsx); --t (0..1, set by the cursor) mixes the gradient toward the hover colours.
+     The padding gives overhanging glyphs room inside the clipped background; the margins cancel
+     it and carry the word's tracking. */
+  .foot__word .ch {
+    display: inline-block; letter-spacing: 0;
+    padding: .12em .08em 0; margin: -.12em calc(-.08em - .065em) 0 -.08em;
+    color: transparent; -webkit-background-clip: text; background-clip: text;
+    background-repeat: no-repeat;
+    background-size: var(--ww, 100%) 100%;
+    background-position: calc(var(--lx, 0px) * -1) 0;
+    background-image: linear-gradient(90deg, var(--a1), var(--a2));
+    transform-origin: 50% 100%;
+    will-change: transform;
+  }
+  @supports (color: color-mix(in oklab, red, blue)) {
+    .foot__word .ch {
+      background-image: linear-gradient(90deg,
+        color-mix(in oklab, var(--a1), var(--b1) calc(var(--t, 0) * 100%)),
+        color-mix(in oklab, var(--a2), var(--b2) calc(var(--t, 0) * 100%)));
+    }
+  }
+  .foot__word .w-doc { --a1: #FF5B14; --a2: #FF9C6E; --b1: #1F4EF5; --b2: #7F9CFF; }
+  .foot__word .w-proof { --a1: #1F4EF5; --a2: #7F9CFF; --b1: #1636C4; --b2: #3D63F2; }
 
   .foot__meta {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
     margin: clamp(22px, 2.6vw, 34px) 0 clamp(28px, 3vw, 40px); padding-top: 16px;
     border-top: 1px solid var(--color-line);
   }
-  .foot__top { display: inline-flex; align-items: center; gap: 6px; color: var(--color-navy); transition: color .2s ease; }
-  .foot__top svg { transition: transform .3s var(--ease-out); }
-  @media (hover: hover) { .foot__top:hover { color: var(--color-blue); } .foot__top:hover svg { transform: translateY(-2px); } }
 }
