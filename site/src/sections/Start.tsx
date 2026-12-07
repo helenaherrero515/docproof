@@ -4,7 +4,7 @@ import { Label, Split } from '../components/ui';
 import { REPO } from '../content';
 
 const COMMANDS = [
-  `git clone ${REPO} && cd infer-ae`,
+  `git clone ${REPO} && cd docproof`,
   'python -m venv .venv && source .venv/bin/activate',
   'pip install -e ".[dev]"',
   'docker build -f docker/sandbox.Dockerfile -t docproof-sandbox .',
