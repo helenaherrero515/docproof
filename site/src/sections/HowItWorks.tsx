@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Head, Label } from '../components/ui';
+import { Head } from '../components/ui';
 import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from '../lib/motion';
 
 interface Step {
@@ -67,8 +67,7 @@ export default function HowItWorks() {
 
   return (
     <section ref={ref} id="how" className="sec" aria-labelledby="how-h">
-      <Label>How it works</Label>
-      <Head id="how-h" title="From Page To Pull Request">
+      <Head id="how-h" title="From Page To Pull Request" label="How it works">
         One record per snippet moves through eight stages. Rules and small models handle every snippet. The repair agent only sees what triage confirmed as a doc bug.
       </Head>
 

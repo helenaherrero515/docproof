@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Head, Label } from '../components/ui';
+import { Head } from '../components/ui';
 import { gsap, prefersReducedMotion, useGSAP } from '../lib/motion';
 
 const LEVELS = [
@@ -25,8 +25,7 @@ export default function Levels() {
 
   return (
     <section ref={ref} id="levels" className="sec" aria-labelledby="levels-h">
-      <Label>Verification</Label>
-      <Head id="levels-h" title="Labeled At The Level It Reached">
+      <Head id="levels-h" title="Labeled At The Level It Reached" label="Verification">
         Every fix carries the highest level its rerun passed, never a higher one. A fix that can't be run is reported as “can't verify”, not “fixed”.
       </Head>
       <ol className="cells ladder sm:grid-cols-2 xl:grid-cols-4">

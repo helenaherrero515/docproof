@@ -1,4 +1,4 @@
-import { Head, Label } from '../components/ui';
+import { Head } from '../components/ui';
 
 const ROWS: { job: string; model: string[]; on: string; llm?: boolean }[] = [
   { job: 'Triage what the rules leave undecided', model: ['knowledgator/gliclass-instruct-large-v1.0'], on: 'SIE Classify' },
@@ -14,11 +14,11 @@ const ROWS: { job: string; model: string[]; on: string; llm?: boolean }[] = [
 export default function Models() {
   return (
     <section id="models" className="sec" aria-labelledby="models-h">
-      <Label>Models</Label>
-      <Head id="models-h" title="Small Models Around One Agent">
+      <Head id="models-h" title="Small Models Around One Agent" label="Models">
         Small models on the Superlinked Inference Engine (SIE) do the work on every snippet. Gemini only sees confirmed doc bugs.
       </Head>
-      <table className="mtable" data-reveal>
+      <div className="panel px-[clamp(18px,2.6vw,32px)] py-[clamp(16px,2.2vw,26px)]" data-reveal>
+      <table className="mtable">
         <thead>
           <tr>
             <th scope="col">Job</th>
@@ -43,6 +43,7 @@ export default function Models() {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

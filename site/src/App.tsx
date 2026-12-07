@@ -42,19 +42,21 @@ export default function App() {
         });
       });
 
-      // Labels, paragraphs, list rows and panels rise in as they enter, in small batches.
+      // Labels, paragraphs, list rows and panels rise in as they enter, in small batches. (A blur
+      // on top of the rise doubled the long tasks while scrolling, so there is none.)
       const items = gsap.utils.toArray<HTMLElement>('[data-reveal]:not(.h2)');
-      gsap.set(items, { autoAlpha: 0, y: 22 });
+      gsap.set(items, { autoAlpha: 0, y: 18 });
+      const shown = { autoAlpha: 1, y: 0, overwrite: true };
       ScrollTrigger.batch(items, {
         start: 'top 90%',
         once: true,
         onEnter: (els) => {
-          // A jump (a nav link, "Back to top") enters everything it skipped at once: show what is
-          // already above the viewport, and keep the stagger of the rest under half a second.
+          // A jump (a nav link) enters everything it skipped at once: show what is already above
+          // the viewport, and keep the stagger of the rest under half a second.
           const above = els.filter((el) => el.getBoundingClientRect().bottom < 0);
           const rest = els.filter((el) => !above.includes(el));
-          gsap.set(above, { autoAlpha: 1, y: 0, overwrite: true });
-          gsap.to(rest, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'power3.out', stagger: Math.min(0.07, 0.45 / rest.length), overwrite: true });
+          if (above.length) gsap.set(above, shown);
+          if (rest.length) gsap.to(rest, { ...shown, duration: 0.9, ease: 'power3.out', stagger: Math.min(0.07, 0.45 / rest.length) });
         },
       });
     },
@@ -64,17 +66,19 @@ export default function App() {
   return (
     <div ref={root}>
       <Nav />
-      <main id="top" className="page">
+      <main id="top" className="pt-16">
         <Hero />
-        <RunsAgainst />
-        <Problem />
-        <HowItWorks />
-        <Proof />
-        <Levels />
-        <Safety />
-        <Models />
-        <Start />
-        <Footer />
+        <div className="page">
+          <RunsAgainst />
+          <Problem />
+          <HowItWorks />
+          <Proof />
+          <Levels />
+          <Safety />
+          <Models />
+          <Start />
+          <Footer />
+        </div>
       </main>
     </div>
   );

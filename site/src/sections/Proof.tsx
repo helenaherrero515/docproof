@@ -1,7 +1,8 @@
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Head, Label } from '../components/ui';
+import { Head } from '../components/ui';
 import { prefersReducedMotion, ScrollTrigger, useGSAP } from '../lib/motion';
+import { placePill } from '../lib/pill';
 
 /** Stagger index for the CSS entrance of a line or log row (see .proof in index.css). */
 const nth = (i: number) => ({ '--i': i }) as CSSProperties;
@@ -51,6 +52,19 @@ const PANEL = 'case grid gap-[clamp(24px,3vw,48px)] lg:grid-cols-[minmax(0,1.1fr
 
 export default function Proof() {
   const ref = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState('lf');
+
+  // A dark pill slides under the active tab, and follows it when the row rewraps.
+  useLayoutEffect(() => {
+    const host = list.current;
+    if (!host) return;
+    const place = () => placePill(host, host.querySelector<HTMLElement>('[role="tab"][data-state="active"]'));
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [tab]);
 
   // Scroll: the first case file plays in when it reaches the reader; after that, each tab change
   // replays it. The motion is CSS keyframes keyed on [data-seen] and the active panel.
@@ -71,13 +85,13 @@ export default function Proof() {
 
   return (
     <section ref={ref} id="proof" className="sec proof" aria-labelledby="proof-h">
-      <Label>Proof</Label>
-      <Head id="proof-h" title="Every Fix Ships With Its Proof">
+      <Head id="proof-h" title="Every Fix Ships With Its Proof" label="Proof">
         Three case files from the live run on December 7, 2026, checked against <code>awscli==1.46.3</code>. Each fix is rerun on its own, and the level it reaches is the only label it gets.
       </Head>
 
-      <Tabs.Root defaultValue="lf">
-        <Tabs.List className="mb-7 flex flex-wrap gap-2" aria-label="Case files" data-reveal>
+      <Tabs.Root value={tab} onValueChange={setTab}>
+        <Tabs.List ref={list} className="tabs seg mb-8" aria-label="Case files" data-reveal>
+          <span className="seg__pill" aria-hidden="true" />
           <Tabs.Trigger value="lf" className="tab">
             <i /> lakeformation <small>V1 · awaiting approval</small>
           </Tabs.Trigger>

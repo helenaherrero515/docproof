@@ -21,10 +21,25 @@ export function Label({
   );
 }
 
-/** Heading on the left, a short paragraph on the right. */
-export function Head({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** A centred section head: the label, the heading and a short paragraph under it. */
+export function Head({
+  id,
+  title,
+  label,
+  tone,
+  children,
+}: {
+  id: string;
+  title: string;
+  label: string;
+  tone?: 'b' | 'o' | 'k';
+  children: ReactNode;
+}) {
   return (
-    <div className="mb-[clamp(32px,4.5vw,56px)] grid gap-4 lg:grid-cols-2 lg:items-end lg:gap-12">
+    <div className="head">
+      <Label tone={tone} className="mb-6">
+        {label}
+      </Label>
       <h2 className="h2" id={id} data-reveal>
         {title}
       </h2>

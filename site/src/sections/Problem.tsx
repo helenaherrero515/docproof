@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { CircleCheck, Funnel, Layers, MessageSquareWarning } from 'lucide-react';
 import { Label, NumberedList, Split } from '../components/ui';
 import { WaffleChart, WaffleLegend, useWaffleFocus } from '../components/Waffle';
@@ -15,18 +15,40 @@ const MARKS = [
   ['Gemini', 'repair'],
 ] as const;
 
-export function RunsAgainst() {
+function Marks({ hidden }: { hidden?: boolean }) {
   return (
-    <section className="sec py-7" aria-label="What it runs against">
-      <Label className="mb-[22px]">Runs against</Label>
-      <ul className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-[18px]">
-        {MARKS.map(([name, sub]) => (
-          <li key={name + sub} data-reveal className="inline-flex items-baseline gap-2 text-[clamp(17px,1.6vw,21px)] font-semibold tracking-[-0.035em]">
-            {name}
-            <small className="font-mono text-[11px] font-medium tracking-[0.02em] text-ink-3">{sub}</small>
-          </li>
-        ))}
-      </ul>
+    <ul aria-hidden={hidden || undefined}>
+      {MARKS.map(([name, sub]) => (
+        <li key={name + sub} className="inline-flex items-baseline gap-2 text-[clamp(18px,1.7vw,22px)] font-semibold tracking-[-0.035em] whitespace-nowrap">
+          {name}
+          <small className="font-mono text-[11px] font-medium tracking-[0.02em] text-ink-3">{sub}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function RunsAgainst() {
+  const marquee = useRef<HTMLDivElement>(null);
+
+  // The marks loop only while they are on screen, so the page goes idle once they scroll away.
+  useEffect(() => {
+    const el = marquee.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => el.toggleAttribute('data-run', e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <section className="sec py-9" aria-label="What it runs against">
+      <Label className="mx-auto mb-6">Runs against</Label>
+      <div ref={marquee} className="marquee" data-reveal>
+        <div className="marquee__track">
+          <Marks />
+          <Marks hidden />
+        </div>
+      </div>
     </section>
   );
 }
