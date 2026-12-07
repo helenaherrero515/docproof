@@ -350,6 +350,8 @@ async def repair_one(record: dict, arm: Arm, harness: Harness, tally: _Tally) ->
         "attempts": result.attempts,
         "cost": result.cost,
     }
+    if result.model_unavailable:
+        record["repair"]["model_unavailable"] = True
     if result.fix:
         record["fix"] = result.fix
         checked = guarded(run, harness.policy, harness.audit, record["id"])

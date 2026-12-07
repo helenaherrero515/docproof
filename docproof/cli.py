@@ -666,6 +666,8 @@ def fix(args: argparse.Namespace) -> int:
             "attempts": result.attempts,
             "cost": result.cost,
         }
+        if result.model_unavailable:
+            record["repair"]["model_unavailable"] = True
         note = result.reason
         status = result.status
         if result.fix:

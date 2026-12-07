@@ -136,6 +136,7 @@
         "status": {"enum": ["fixed", "needs_human", "failed"]},
         "reason": {"type": "string"},
         "attempts": {"type": "integer", "minimum": 0},
+        "model_unavailable": {"description": "The session failed because the model API refused or failed a call before any proposal was made (a quota, an overload, an outage). Such a doc bug was not attempted, and the verified fix rate leaves it out and counts it apart", "type": "boolean"},
         "cost": {"type": "object"}
       }
     },

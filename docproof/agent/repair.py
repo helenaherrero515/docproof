@@ -81,14 +81,19 @@ class RepairResult:
     reason: str  # why a human is needed or why it failed; "" when fixed
     attempts: int  # proposals made
     cost: dict  # tokens, turns, seconds and dollars of the session (`gemini.Usage.cost`)
+    # "failed" because a model call was refused or failed before any proposal: the doc
+    # bug was not attempted (a quota, an overload, an outage), not attempted and missed.
+    model_unavailable: bool = False
 
 
 @dataclass(frozen=True)
 class SessionEnd:
-    """How one session ended. `error` is "" when the tools reached a decision."""
+    """How one session ended. `error` is "" when the tools reached a decision.
+    `model_error` is True when the error is a model call that raised."""
 
     error: str
     cost: dict
+    model_error: bool = False
 
 
 # (state, card, model=..., max_turns=..., timeout_seconds=...) -> SessionEnd. The seam
@@ -200,12 +205,19 @@ async def run_session(
     usage = gemini.Usage()
     started = time.monotonic()
     error = f"the session used all {max_turns} turns without a decision"
+    model_error = False
     try:
         async with asyncio.timeout(timeout_seconds):
             for _ in range(max_turns):
-                reply = await gemini.generate(
-                    api, model=model, contents=contents, config=config, usage=usage
-                )
+                try:
+                    reply = await gemini.generate(
+                        api, model=model, contents=contents, config=config, usage=usage
+                    )
+                except Exception as exc:
+                    error = f"the model call failed: {type(exc).__name__}: {exc}"
+                    error = gemini.scrub(error)[:600]
+                    model_error = True
+                    break
                 if not reply.calls:
                     error = f"the model made no tool call ({reply.stop or 'no finish reason'})"
                     break
@@ -225,7 +237,7 @@ async def run_session(
     finally:
         if ours:
             await gemini.close(api)
-    return SessionEnd(error, usage.cost(model, time.monotonic() - started))
+    return SessionEnd(error, usage.cost(model, time.monotonic() - started), model_error)
 
 
 async def repair(
@@ -285,4 +297,7 @@ async def repair(
     if state.status == "needs_human":
         return RepairResult(snippet_id, "needs_human", None, state.reason, state.attempts, end.cost)
     reason = end.error or "the session ended without a verified fix or a request for a person"
-    return RepairResult(snippet_id, "failed", None, reason, state.attempts, end.cost)
+    # Only before any proposal: a session cut off after trying stays an ordinary failure,
+    # so the verified fix rate can never rise because the model stopped answering.
+    unavailable = end.model_error and state.attempts == 0
+    return RepairResult(snippet_id, "failed", None, reason, state.attempts, end.cost, unavailable)

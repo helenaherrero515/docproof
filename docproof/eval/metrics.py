@@ -223,11 +223,19 @@ def verified_fix_rate(records: list[dict], labels: dict | None = None) -> dict:
     of "real doc bugs": a doc bug that triage missed is in it, and is not fixed.
 
     `unverified_fixes` are fixes on doc bugs that nothing proved to V1; `fixes_outside_triage`
-    are verified fixes on records triage did not call a doc bug. Neither is ever counted."""
+    are verified fixes on records triage did not call a doc bug. Neither is ever counted.
+
+    `model_unavailable` are doc bugs whose session failed because the model API refused
+    or failed a call before any proposal (`repair.model_unavailable`): they were not
+    attempted, so they are left out of the denominator and counted here instead. A
+    session cut off after a proposal stays in, as a doc bug not fixed."""
     doc_bugs = [record for record in records if _triage_class(record) == "doc_bug"]
+    unavailable = [record for record in doc_bugs if _not_attempted(record)]
+    doc_bugs = [record for record in doc_bugs if not _not_attempted(record)]
     levels = Counter(level for record in doc_bugs if (level := _fixed_level(record)))
     result = {
         **rate(sum(levels.values()), len(doc_bugs)),
+        "model_unavailable": len(unavailable),
         "by_level": {level: levels[level] for level in LEVELS if levels[level]},
         "unverified_fixes": sum(
             1 for record in doc_bugs if _section(record, "fix") and not _fixed_level(record)
@@ -242,6 +250,7 @@ def verified_fix_rate(records: list[dict], labels: dict | None = None) -> dict:
     if labels is not None:
         matched, skipped = _match(records, labels)
         real = [record for _, is_doc_bug, record in matched if is_doc_bug]
+        real = [record for record in real if not _not_attempted(record)]
         result["labeled"] = {
             **rate(sum(1 for record in real if _fixed_level(record)), len(real)),
             "no_record": skipped["no_record"],
@@ -249,6 +258,12 @@ def verified_fix_rate(records: list[dict], labels: dict | None = None) -> dict:
             "unreadable_labels": skipped["unreadable_label"],
         }
     return result
+
+
+def _not_attempted(record: dict) -> bool:
+    """A doc bug whose repair the model API refused before any proposal, and not fixed."""
+    repair = _section(record, "repair")
+    return repair.get("model_unavailable") is True and not _fixed_level(record)
 
 
 def maintainer_agreement(scored: list[dict]) -> dict:
@@ -662,9 +677,18 @@ def _cost_rows(cost: dict) -> list[str]:
 def _notes(metrics: dict) -> list[str]:
     """One line for each thing the table cannot say."""
     notes = []
+    unavailable = _count(_section(metrics, "verified_fix_rate"), "model_unavailable")
     for name, label in LABELS.items():
+        if name == "verified_fix_rate" and unavailable:
+            continue  # the line below says why
         if not _count(_section(metrics, name), "n"):
             notes.append(f"- {label}: not measured. It needs {NEEDS[name]}.")
+    if unavailable:
+        notes.append(
+            f"- Verified fix rate: {unavailable} doc bugs were not attempted because the model "
+            "API refused or failed the call (a quota, an overload, an outage), and are left "
+            "out of it. Their `repair.reason` says which."
+        )
     triage = _section(metrics, "triage_accuracy")
     if _count(triage, "no_triage"):
         notes.append(

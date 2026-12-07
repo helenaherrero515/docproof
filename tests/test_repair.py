@@ -581,6 +581,19 @@ def test_model_call_that_fails_keeps_what_was_spent(monkeypatch):
     assert (result.status, result.attempts) == ("failed", 1)
     assert result.reason == "the model call failed: RuntimeError: 429 quota exceeded for key <key>"
     assert (result.cost["turns"], result.cost["input_tokens"]) == (1, 100)
+    # A proposal was made before the refusal: an attempt that was cut off, not "unavailable".
+    assert result.model_unavailable is False
+
+
+def test_a_model_that_refuses_the_first_call_marks_the_bug_not_attempted():
+    result, _, _ = through_loop([RuntimeError("429 RESOURCE_EXHAUSTED")])
+    assert (result.status, result.attempts, result.model_unavailable) == ("failed", 0, True)
+    assert result.reason == "the model call failed: RuntimeError: 429 RESOURCE_EXHAUSTED"
+
+
+def test_a_session_that_ends_without_a_model_error_is_not_unavailable():
+    result, _, _ = through_loop([turn(text="It is fixed now.", finish="STOP")])
+    assert (result.status, result.model_unavailable) == ("failed", False)
 
 
 def test_session_that_stops_answering_times_out_as_failed():
