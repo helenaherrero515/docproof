@@ -19,7 +19,8 @@
         "sha": {"type": "string"},
         "file": {"type": "string"},
         "line": {"type": "integer", "minimum": 1},
-        "markdown": {"description": "For a converted document (a PDF): the saved Markdown conversion that `line` counts in", "type": "string"}
+        "markdown": {"description": "For a converted document (a PDF): the saved Markdown conversion that `line` counts in", "type": "string"},
+        "cell": {"description": "For a notebook: the 0-based index of the cell the block is in", "type": "integer", "minimum": 0}
       }
     },
     "conversion": {

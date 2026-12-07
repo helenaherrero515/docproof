@@ -65,6 +65,7 @@ The output shape check does not run for a command whose output the model cannot 
 - `file` is a POSIX-style path relative to the scanned root.
 - `source.line` is the 1-based line of the block's first line of code.
 - For a PDF, `source.markdown` is the saved Markdown conversion (`.docproof/markdown/<sha256 of the PDF>.md`) and `source.line` counts in that file.
+- For a notebook (`.ipynb`), `source.line` counts lines in the notebook's JSON file, at the line that stores the block's first line of code, and `source.cell` is the 0-based index of the cell. A code cell is one block. A `%%bash` or `%%sh` cell, and a python cell whose lines all start with `!`, is a `bash` block without the magic line or the `!`.
 - `code` is the block as written in the doc: dedented, with line breaks and continuations kept. Nothing is normalized at ingest, so a later fix can be a minimal diff. `docproof.extract.shell.normalize` joins continuations when a command is parsed.
 - `language` for an RST command block is `bash`, or `cmd` when a line ends in `^` (a Windows continuation).
 

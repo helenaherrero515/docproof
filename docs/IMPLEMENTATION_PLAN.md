@@ -82,7 +82,7 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [x] `docproof scan` end to end on the pinned 800-command sample
 - [ ] Smoke-test every SIE call; record which models are on Serverless in [DECISIONS.md](DECISIONS.md). Needs an SIE key and a Python 3.12 environment (`sie-sdk` requires 3.12)
 - [x] Confirm the Agent SDK surface: `create_sdk_mcp_server`, `tool` and `HookMatcher(on_failure=...)` exist in 0.2.189. The session options were checked on day 2 against the bundled CLI with a scripted API
-- [ ] Notebook ingest (cut line: waits)
+- [x] Notebook ingest: nbformat 4 code cells (`%%bash` and `!` cells as bash) and fences in markdown cells, with the .ipynb line and cell index
 
 ### Day 2, Fri Dec 4: triage, retrieval, repair, safety
 
