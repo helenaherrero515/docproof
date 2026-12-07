@@ -814,6 +814,11 @@ class ServiceModels:
         loaded = self._service(service)
         return bool(loaded and operation == "wait" and loaded.has_waiters)
 
+    def custom_commands(self, service: str) -> frozenset[str]:
+        """The commands of a service that this CLI writes itself (`ecr get-login-password`),
+        not counting `wait` and `help`. Empty for a service that has none."""
+        return self._commands.get(service, frozenset())
+
     def chunks(self) -> Iterator[dict]:
         """One retrieval chunk per operation. Loads every model, so it is slow."""
         for service in self.services():

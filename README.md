@@ -11,7 +11,7 @@ DocProof is a Track 2 (Agentic Engineering) entry for the Superlinked x GeekRoom
 
 ## Status
 
-**Every stage and the evaluation harness are built; no live model has been called yet.** `docproof scan` ingests RST, Markdown and PDF, runs every AWS CLI command at V1 in a locked-down Docker container (and at V2 against the Moto emulator), triages the failures with rules that read the AWS service models, and checks documented output against them. `docproof fix` hands each confirmed doc bug to a Gemini agent that has four tools and no shell, with evidence from the SIE index and reranker, and records a fix only when an independent rerun passes. `docproof report` writes JSON, Markdown and a static HTML page, `docproof pr` opens a PR in a fork after a person types "yes", and `docproof eval` computes every metric with its interval, runs the ablation arms and rewrites the table below. There are no API keys yet, so SIE and Gemini are tested against fakes and no fix has been produced by a real run. Progress is tracked in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+**Every stage and the evaluation harness are built, and the demo steps have run live once, on December 7.** `docproof scan` ingests RST, Markdown, notebooks and PDF, runs every AWS CLI command at V1 in a locked-down Docker container (and at V2 against the Moto emulator), triages the failures with rules that read the AWS service models, and checks documented output against them. With `--fixtures` it first writes the files a command reads from the blocks on the same page; with `--also-target` it runs each command under a second CLI version and flags the ones that work under only one. It also flags retired Claude model ids and names their replacements. `docproof fix` hands each confirmed doc bug to a Gemini agent that has four tools and no shell, with evidence from the SIE index and reranker, and records a fix only when an independent rerun passes. `docproof report` writes JSON, Markdown and a static HTML page, `docproof pr` opens a PR in a fork after a person types "yes", and `docproof eval` computes every metric with its interval, runs the ablation arms and rewrites the table below. The live run used `gemini-3.6-flash`, because the default repair model was overloaded that day. In that run, one fix passed at V1 and its prose check (lakeformation). The omics fix passed at V1, but its prose check was unsure, and case 3's doc bug got an unsure Decide score, so the thresholds sent both to a person. The audit log of that run is [`audit/sample-live-run.jsonl`](audit/sample-live-run.jsonl). Each functional requirement, with how it was checked, is listed in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#functional-requirements-december-7).
 
 ## Why
 
@@ -67,7 +67,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ORCHESTRATION.md](doc
 | Judge whether a backtest fix matches the maintainers' fix | `gemini-4-carbon` | Gemini API |
 | Run each snippet | AWS CLI 1.46.3 and 2.43.2; Moto for V2 | Local Docker: networking off at V1, the emulator only at V2 |
 
-Every SIE call goes through `docproof/sie.py` and every Gemini call through `docproof/agent/gemini.py`. None of the models has been called live yet; `pytest -m sie -rs` and `pytest -m gemini -rs` check each one once keys are set. The ablation table (arms A0, A1 and A2: who triages, what the repair model reads, and what each costs) joins the Results section when `docproof eval --arms` runs.
+Every SIE call goes through `docproof/sie.py` and every Gemini call through `docproof/agent/gemini.py`. The table gives the defaults. On December 7 `gemini-3.8-flash` answered 503 and `gemini-4-carbon` has no free-tier quota, so the live demo repaired with `gemini-3.6-flash`, and the evaluation ran repair and judge on `gemini-3.5-flash-lite` (D-61, D-69). `pytest -m sie -rs` and `pytest -m gemini -rs` check each model once keys are set.
 
 ## Safety
 
@@ -79,15 +79,22 @@ Mintlify Autopilot drafts doc updates when your own merged code changes. DocProo
 
 ## Results
 
-`docproof eval` writes this table from the scan, the hand labels, the backtest pairs and the reviews, and replaces it here with `--readme README.md`. Nothing is measured yet: the hand labels are not made and no model has run. The answer key for maintainer agreement is built: of the 1,696 example commands that differ between the AWS CLI's v1 and v2 branches and run on both, 96 fail V1 on the v1 side only, and in 91 of them the maintainers' v2 version also runs under v1. The method is in [docs/EVALUATION.md](docs/EVALUATION.md).
+`docproof eval` writes this table from the scan, the hand labels, the backtest pairs and the reviews, and replaces it here with `--readme README.md`. The method is in [docs/EVALUATION.md](docs/EVALUATION.md). What the December 7 run measured:
+
+- **Triage, 70 of 72.** The shipped triage (rules, then SIE) against 72 labels taken from the pilot's hand triage (D-68). The rules were written while reading these same pilot failures, so this is an in-sample figure, not a held-out one. The 200 fresh hand labels the plan calls for are not made.
+- **Repair, arm A0: 25 of 31 attempted doc bugs fixed and verified at V1**, on 106 failures: the 96 branch-drift pairs and 10 failures drawn from the scan (`--limit 10`). Of the backtest fixes it produced, 14 of 24 match what the maintainers did, by the canonical test or the judge. About $0.004 per verified fix. Repair and judge ran on `gemini-3.5-flash-lite`, the free-tier model with quota left that day (D-69).
+- **Arms A1 and A2 are not measured.** The free tier's daily quota for that model ran out during A0, so A1's triage calls and every A2 repair session were refused. The notes under the arm table give the counts. Both need a rerun on another day or with billing.
+- The top table reads the scan records, which have not been through `docproof fix`, so its fix rows say "not measured"; the repair figures are A0's.
+
+The answer key for maintainer agreement: of the 1,696 example commands that differ between the AWS CLI's v1 and v2 branches and run on both, 96 fail V1 on the v1 side only, and in 91 of them the maintainers' v2 version also runs under v1. On those 91, the reranked top 3 chunks hold the operation the fix calls, and every option it adds, 88 times (FR-6, `python -m docproof.eval.retrieval`, with the service models, the changelog and the migration notes indexed).
 
 <!-- docproof eval: start -->
 | Metric | Value (Wilson 95% interval) | n | Target |
 | --- | --- | ---: | --- |
-| Triage accuracy (class) | not measured | 0 | 85% or better |
-| Triage: doc bug yes or no | not measured | 0 |  |
-| Triage: precision of `doc_bug` | not measured | 0 |  |
-| Triage: recall of `doc_bug` | not measured | 0 |  |
+| Triage accuracy (class) | 97.2% (90.4% to 99.2%) | 72 | 85% or better |
+| Triage: doc bug yes or no | 97.2% (90.4% to 99.2%) | 72 |  |
+| Triage: precision of `doc_bug` | 100.0% (61.0% to 100.0%) | 6 |  |
+| Triage: recall of `doc_bug` | 75.0% (40.9% to 92.9%) | 8 |  |
 | Verified fix rate (triaged doc bugs) | not measured | 0 | 70% or better |
 | Verified fix rate (hand-labeled doc bugs) | not measured | 0 |  |
 | Maintainer agreement (fixes produced) | not measured | 0 | 60% or better |
@@ -98,12 +105,24 @@ Mintlify Autopilot drafts doc updates when your own merged code changes. DocProo
 | Tokens per verified fix | not measured | 0 |  |
 | Seconds per verified fix | not measured | 0 |  |
 
-- Triage accuracy: not measured. It needs the hand-label CSV that `docproof label` writes, with ids that are in the records.
-- Verified fix rate: not measured. It needs a records file in which triage called at least one failure `doc_bug`.
+- Verified fix rate: not measured. It needs a records file that `docproof fix` wrote, in which triage called at least one failure `doc_bug`.
 - Maintainer agreement: not measured. It needs the scored pairs of the branch-drift backtest.
 - False fix rate: not measured. It needs a review CSV (`id,kind,agree,note`) with rows of kind `fix`.
 - Abstention quality: not measured. It needs a review CSV (`id,kind,agree,note`) with rows of kind `abstention`.
 - Cost and speed: not measured. It needs a records file with `repair` sections, as `docproof fix` writes.
+
+Per ablation arm:
+
+| Arm | Triage accuracy | Verified fix rate | Maintainer agreement | Dollars per verified fix | Tokens per verified fix | Seconds per verified fix |
+| --- | --- | --- | --- | --- | --- | --- |
+| `A0` | 90.0% (59.6% to 98.2%), n = 10 | 80.6% (63.7% to 90.8%), n = 31 | 58.3% (38.8% to 75.5%), n = 24 | $0.0042 | 10,343 | 46.5 |
+| `A1` | 10.0% (1.8% to 40.4%), n = 10 | not measured | not measured | not measured | not measured | not measured |
+| `A2` | 90.0% (59.6% to 98.2%), n = 10 | 0.0% (0.0% to 8.8%), n = 40 | not measured | not measured | not measured | not measured |
+
+- `A0`: 41 of 106 triage calls got no usable answer (the model API refused them, or the reply could not be read). Those failures count as undecided, so its triage accuracy counts the failed calls too.
+- `A0`: 4 of 35 repair sessions were not attempted because the model API refused the call, and are left out of its verified fix rate.
+- `A1`: 103 of 106 triage calls got no usable answer (the model API refused them, or the reply could not be read). Those failures count as undecided, so its triage accuracy counts the failed calls too.
+- `A2`: 28 of 28 repair sessions were not attempted because the model API refused the call, and are left out of its verified fix rate.
 <!-- docproof eval: end -->
 
 ## Getting started

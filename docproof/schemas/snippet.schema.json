@@ -19,7 +19,8 @@
         "sha": {"type": "string"},
         "file": {"type": "string"},
         "line": {"type": "integer", "minimum": 1},
-        "markdown": {"description": "For a converted document (a PDF): the saved Markdown conversion that `line` counts in", "type": "string"}
+        "markdown": {"description": "For a converted document (a PDF): the saved Markdown conversion that `line` counts in", "type": "string"},
+        "cell": {"description": "For a notebook: the 0-based index of the cell the block is in", "type": "integer", "minimum": 0}
       }
     },
     "conversion": {
@@ -47,7 +48,22 @@
         "placeholders": {"type": "array", "items": {"type": "string"}},
         "files": {"type": "array", "items": {"type": "string"}},
         "output_id": {"description": "Id of the output block that documents this command's result", "type": "string"},
-        "output_keys": {"type": "array", "items": {"type": "string"}}
+        "output_keys": {"type": "array", "items": {"type": "string"}},
+        "model_ids": {
+          "description": "Claude model id literals passed to the Anthropic SDK in a Python snippet (FR-13)",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "replacement"],
+            "properties": {
+              "id": {"type": "string"},
+              "line": {"type": ["integer", "null"]},
+              "status": {"enum": ["active", "deprecated", "retired", "unknown"]},
+              "replacement": {"description": "Proposed current id; a proposal, never a verified fix", "type": ["string", "null"]},
+              "source": {"description": "Where the status came from: the Models API or the pinned table", "enum": ["models_api", "pinned"]}
+            }
+          }
+        }
       }
     },
     "shape": {
@@ -66,7 +82,8 @@
         "outcome": {"type": "string"},
         "error": {"type": "string"},
         "returncode": {"type": ["integer", "null"]},
-        "duration": {"type": "number", "minimum": 0}
+        "duration": {"type": "number", "minimum": 0},
+        "fixtures": {"description": "Paths under /work written before the run from blocks on the same page (`docproof scan --fixtures`); absent when none was", "type": "array", "items": {"type": "string"}}
       }
     },
     "v2": {
@@ -79,8 +96,20 @@
         "error": {"type": "string"},
         "output": {"description": "What the command printed, for the output shape check", "type": "string"},
         "returncode": {"type": ["integer", "null"]},
-        "duration": {"type": "number", "minimum": 0}
+        "duration": {"type": "number", "minimum": 0},
+        "fixtures": {"description": "As run.fixtures, for the run against the emulator", "type": "array", "items": {"type": "string"}}
       }
+    },
+    "versions": {
+      "description": "The V1 outcome under each target of a version matrix (`docproof scan --also-target`), the record's own target included",
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "version_only": {
+      "description": "The targets of the matrix the command passes under, present only when it passes under some and the CLI rejects it under all the others. A person says which version the page targets; it is never repaired",
+      "type": "array",
+      "items": {"type": "string"},
+      "minItems": 1
     },
     "triage": {
       "type": "object",
@@ -136,6 +165,7 @@
         "status": {"enum": ["fixed", "needs_human", "failed"]},
         "reason": {"type": "string"},
         "attempts": {"type": "integer", "minimum": 0},
+        "model_unavailable": {"description": "The session failed because the model API refused or failed a call before any proposal was made (a quota, an overload, an outage). Such a doc bug was not attempted, and the verified fix rate leaves it out and counts it apart", "type": "boolean"},
         "cost": {"type": "object"}
       }
     },

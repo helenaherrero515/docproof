@@ -361,6 +361,69 @@ def test_verified_fix_rate_with_no_doc_bugs_measures_nothing():
     assert (result["n"], result["rate"]) == (0, None)
 
 
+def test_a_scan_that_never_went_through_fix_measures_no_fix_rate():
+    # Triage called two failures doc bugs, but no record has a repair or a fix: the file
+    # is a scan, and 0 of 2 would be read as two failed repairs.
+    records = [failure("a#0"), failure("b#0"), failure("c#0", "placeholder")]
+    labels = labels_of(**{"a#0": hand("doc_bug"), "b#0": hand("doc_bug")})
+    result = verified_fix_rate(records, labels)
+    assert (result["n"], result["rate"], result["repair_ran"]) == (0, None, False)
+    assert (result["labeled"]["n"], result["labeled"]["rate"]) == (0, None)
+    table = metrics.to_markdown(metrics.summarize(records, labels=labels))
+    assert "Verified fix rate: not measured. It needs a records file that `docproof fix`" in table
+    assert verified_fix_rate([*records, gave_up("d#0")])["repair_ran"] is True
+
+
+def test_the_arm_notes_say_which_model_calls_failed():
+    arms = {
+        "A1": {"snippets": 106, "triage": {"errors": 103}, "repair": {"sessions": 0}},
+        "A2": {
+            "snippets": 106,
+            "triage": {"errors": 0},
+            "repair": {"sessions": 28},
+            "metrics": {"verified_fix_rate": {"k": 0, "n": 40, "model_unavailable": 28}},
+        },
+        "A0": {"snippets": 106, "triage": {"errors": 0}, "repair": {"sessions": 3}},
+    }
+    table = metrics.to_markdown(metrics.summarize([], arms=arms))
+    assert "- `A1`: 103 of 106 triage calls got no usable answer" in table
+    assert "- `A2`: 28 of 28 repair sessions were not attempted" in table
+    assert "`A0`:" not in table
+
+
+def refused(snippet_id, attempts=0):
+    """A doc bug whose repair session the model API refused (a 429, say)."""
+    reason = "the model call failed: ClientError: 429 RESOURCE_EXHAUSTED"
+    repair = {"status": "failed", "reason": reason, "attempts": attempts, "cost": {}}
+    if attempts == 0:
+        repair["model_unavailable"] = True
+    return failure(snippet_id, repair=repair)
+
+
+def test_a_doc_bug_the_model_api_refused_is_counted_apart_not_as_missed():
+    records = [repaired("a#0"), gave_up("b#0"), refused("c#0"), refused("d#0")]
+    result = verified_fix_rate(records)
+    assert {key: result[key] for key in rate(0, 0)} == rate(1, 2)
+    assert result["model_unavailable"] == 2
+    labels = labels_of(**{name: hand("doc_bug") for name in ("a#0", "b#0", "c#0")})
+    labeled = verified_fix_rate(records, labels)["labeled"]
+    assert {key: labeled[key] for key in rate(0, 0)} == rate(1, 2)
+
+
+def test_a_session_cut_off_after_a_proposal_still_counts_as_not_fixed():
+    result = verified_fix_rate([refused("a#0", attempts=1)])
+    assert {key: result[key] for key in rate(0, 0)} == rate(0, 1)
+    assert result["model_unavailable"] == 0
+
+
+def test_the_table_says_why_doc_bugs_were_left_out_of_the_fix_rate():
+    table = metrics.to_markdown(metrics.summarize([refused("a#0"), refused("b#0")]))
+    assert "2 doc bugs were not attempted because the model API refused" in table
+    assert "It needs a records file in which triage called" not in table
+    row = next(line for line in table.splitlines() if "Verified fix rate (triaged" in line)
+    assert "not measured" in row
+
+
 # Maintainer agreement
 
 

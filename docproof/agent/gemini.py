@@ -27,6 +27,8 @@ JUDGE_MODEL = "gemini-4-carbon"  # judged equivalence in the backtest
 PRICES: dict[str, tuple[float, float]] = {
     "gemini-4-carbon": (4.00, 20.00),
     "gemini-3.8-flash": (0.75, 3.75),
+    # Read Dec 7 from Google's model listing; gemini-3.5-flash is routed to this model.
+    "gemini-3.6-flash": (1.50, 7.50),
     "gemini-3.5-flash-lite": (0.30, 2.50),
 }
 

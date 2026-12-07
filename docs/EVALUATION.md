@@ -17,13 +17,21 @@ Each is reported with a 95% confidence interval.
 | Metric | Definition | Target for the demo |
 | --- | --- | --- |
 | Triage accuracy | Share of failures labeled correctly against 200 hand labels | 85% or better |
-| Verified fix rate | Share of real doc bugs fixed to V1 or higher | 70% or better |
+| Verified fix rate | Share of real doc bugs fixed to V1 or higher. A doc bug whose session the model API refused before any proposal (`repair.model_unavailable`) was not attempted: it is left out and counted apart, with a note under the table. A records file that never went through `docproof fix` (a scan) measures no fix rate. Under the arm table, a note gives each arm's refused triage calls and repair sessions | 70% or better |
 | Maintainer agreement | Share of backtest fixes equivalent to the maintainer's fix (same canonical command, else judged equivalent) | 60% or better |
 | False fix rate | Fixes that pass V1 but change what the snippet does, from human review of a sample | Under 5% |
 | Abstention quality | Share of "not sure" cases a person agrees were genuinely unclear | 80% or better |
 | Cost and speed | Tokens, dollars and seconds per verified fix | Reported per ablation arm |
 
 With 10 to 90 bugs per set, intervals are wide: the pilot's 10 bugs in 800 commands only pin the rate to between 0.68% and 2.29%. The write-up states intervals and avoids claims the sample can't carry. All rates use Wilson intervals.
+
+FR-6 retrieval was measured on December 7, 2026 with `python -m docproof.eval.retrieval --pairs .docproof/eval/drift-pairs.jsonl`, which writes `eval/retrieval.json`. The target of 70% is met: 88 of the 91 scorable pairs have their fix evidence in the reranked top 3, which is 96.7% (95% CI 90.8% to 98.9%). The run made 270 SIE calls.
+- **What counts as a hit:** the chunk of the operation the maintainer's fix calls is in the top 3, and those chunks name every option the fix adds.
+- **Why the bar is low:** the check is easier than it sounds. In 85 of the 91 pairs the fix keeps the operation the broken command already names. A service-model chunk lists every option of its operation, so all 14 pairs whose fix adds an option have it in the top 3.
+- **The three misses:**
+  - a custom command with no chunks (`ec2/wait`);
+  - a fix that moved to another service (`waf-regional`);
+  - one operation outside the top 3 (`pinpoint/tag-resource`).
 
 ## Ablation arms
 

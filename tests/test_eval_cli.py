@@ -157,6 +157,14 @@ def test_the_arms_run_and_fill_the_table(workspace, services, capsys):
     assert "A0: 1 verified fixes of 1 sessions" in printed
 
 
+def test_a0_triages_with_the_repair_model_it_is_given(workspace, services):
+    assert evaluate("--arms", "A0", "--model", "gemini-3.6-flash", "--models", str(MODELS)) == 0
+    assert {request["model"] for request in services.triage_requests()} == {"gemini-3.6-flash"}
+    assert {request["model"] for request in services.repair_requests()} == {"gemini-3.6-flash"}
+    arm = json.loads((workspace / "out" / "results.json").read_text(encoding="utf-8"))["arms"]["A0"]
+    assert arm["models"] == {"triage": "gemini-3.6-flash", "repair": "gemini-3.6-flash"}
+
+
 def test_a2_needs_sie(workspace, services):
     assert evaluate("--arms", "A0,A2", "--models", str(MODELS)) == 0
     results = json.loads((workspace / "out" / "results.json").read_text(encoding="utf-8"))

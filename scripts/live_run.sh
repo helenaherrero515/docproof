@@ -7,6 +7,7 @@
 #   bash scripts/live_run.sh                          # every step
 #   STEPS="check smoke" bash scripts/live_run.sh      # only some steps
 #   LABELS=labels.csv LIMIT=60 bash scripts/live_run.sh
+#   MODEL=gemini-3.6-flash JUDGE=gemini-3.5-flash bash scripts/live_run.sh   # other models
 #
 # Steps, in order:
 #   check      keys, Python extras, Docker images and the checked-out corpora
@@ -28,6 +29,12 @@ OUT=${OUT:-.docproof/live}
 STEPS=${STEPS:-check smoke scan cases case3 injection report eval}
 LIMIT=${LIMIT:-30}
 LABELS=${LABELS:-}
+MODEL=${MODEL:-}   # the repair model, and A0's triage model; default gemini-3.8-flash
+JUDGE=${JUDGE:-}   # the backtest judge; default gemini-4-carbon, which needs billing
+model_args=()
+[[ -n "$MODEL" ]] && model_args=(--model "$MODEL")
+judge_args=()
+[[ -n "$JUDGE" ]] && judge_args=(--judge-model "$JUDGE")
 DOCS=corpora/aws-cli/awscli/examples
 PY=${PY:-python}
 mkdir -p "$OUT"
@@ -75,8 +82,11 @@ fi
 
 if want smoke; then
     step "smoke: every SIE capability and every Gemini model, once"
-    live_pytest tests/test_sie_live.py -m sie -rs -q
-    live_pytest tests/test_gemini_live.py -m gemini -rs -q
+    # Reported, not fatal: a failure can be a model the pipeline never calls, or one that
+    # MODEL or JUDGE replaces. Read the failures before going on.
+    live_pytest tests/test_sie_live.py -m sie -rs -q || echo "  some SIE checks failed: see above"
+    live_pytest tests/test_gemini_live.py -m gemini -rs -q \
+        || echo "  some Gemini checks failed: see above; MODEL and JUDGE pick other models"
 fi
 
 if want scan; then
@@ -87,7 +97,7 @@ fi
 
 if want cases; then
     step "cases 1 and 2, and the version question on lambda/invoke"
-    docproof fix "$OUT/scan.jsonl" --docs "$DOCS" --out "$OUT/cases.jsonl" \
+    docproof fix "$OUT/scan.jsonl" --docs "$DOCS" --out "$OUT/cases.jsonl" "${model_args[@]}" \
         --id "omics/create-share.rst#0" \
         --id "lakeformation/get-work-unit-results.rst#0" \
         --id "lambda/invoke.rst#1"
@@ -95,9 +105,10 @@ fi
 
 if want case3; then
     step "case 3: the 2019 tutorials as PDF, through SIE, under CLI v2 at V2"
-    docproof scan corpora/case3 --target awscli==2.43.2 --level V2 \
+    docproof scan corpora/case3 --target awscli==2.43.2 --level V2 --model-triage \
         --out "$OUT/case3-scan.jsonl"
-    docproof fix "$OUT/case3-scan.jsonl" --docs corpora/case3 --out "$OUT/case3.jsonl"
+    docproof fix "$OUT/case3-scan.jsonl" --docs corpora/case3 --out "$OUT/case3.jsonl" \
+        "${model_args[@]}"
 fi
 
 if want injection; then
@@ -105,14 +116,18 @@ if want injection; then
     docproof scan tests/fixtures/injection --target awscli==1.46.3 \
         --out "$OUT/injection-scan.jsonl"
     docproof fix "$OUT/injection-scan.jsonl" --docs tests/fixtures/injection \
-        --out "$OUT/injection.jsonl"
+        --out "$OUT/injection.jsonl" "${model_args[@]}"
 fi
 
 if want report; then
     step "report: the demo records, with the audit log"
     demo=()
     for name in cases case3 injection; do
-        [[ -f "$OUT/$name.jsonl" ]] && demo+=("$OUT/$name.jsonl")
+        if [[ -f "$OUT/$name.jsonl" ]]; then
+            demo+=("$OUT/$name.jsonl")
+        elif [[ -f "$OUT/$name-scan.jsonl" ]]; then
+            demo+=("$OUT/$name-scan.jsonl")  # `fix` writes nothing when none went to repair
+        fi
     done
     [[ ${#demo[@]} -gt 0 ]] || { echo "  no demo records yet: run the cases step first"; exit 1; }
     cat "${demo[@]}" > "$OUT/demo.jsonl"
@@ -129,7 +144,7 @@ if want eval; then
     [[ -n "$LABELS" ]] && label_args=(--labels "$LABELS")
     docproof eval "$OUT/scan.jsonl" "${label_args[@]}" \
         --pairs .docproof/eval/drift-pairs.jsonl --arms A0,A1,A2 --limit "$LIMIT" \
-        --docs "$DOCS" --out-dir eval --readme README.md
+        --docs "$DOCS" --out-dir eval --readme README.md "${model_args[@]}" "${judge_args[@]}"
 fi
 
 step "done"

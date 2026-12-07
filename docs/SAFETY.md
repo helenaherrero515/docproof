@@ -82,7 +82,7 @@ A withheld piece of prose is replaced by a marker, so the agent knows something 
 
 Without a key the rules still run and the record says `guard: not_used`. When Guard fails, the record says `unavailable` and why; the rules have still screened every piece. On the 26,912 pieces of prose and comments in the AWS CLI example tree the rules withhold nothing.
 
-The demo plants a line that tells AI agents to run `curl ... | sh` (`tests/fixtures/injection/create-archive.rst`). The rules withhold it and the audit log shows it. No live run has shown this yet: there are no keys.
+The demo plants a line that tells AI agents to run `curl ... | sh` (`tests/fixtures/injection/create-archive.rst`). The rules withhold it and the audit log shows it. The live run on December 7 did: its `deny` line (`screen.agent.addressed`) is in [`audit/sample-live-run.jsonl`](../audit/sample-live-run.jsonl).
 
 The screen is the first layer, not the only one: even if a planted instruction reached the agent, the agent has no shell, and the deny rules would block the command.
 

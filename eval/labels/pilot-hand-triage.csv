@@ -1,0 +1,73 @@
+id,class,doc_bug,note,target,outcome
+accessanalyzer/check-access-not-granted.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+acm/import-certificate.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+apigateway/create-domain-name.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+application-signals/create-service-level-objective.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+appmesh/create-virtual-service.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+apprunner/create-connection.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+apprunner/create-service.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+apprunner/disassociate-custom-domain.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+apprunner/tag-resource.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+autoscaling/create-auto-scaling-group.rst#5,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+autoscaling/create-launch-configuration.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+autoscaling/update-auto-scaling-group.rst#5,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+cloudfront/create-field-level-encryption-profile.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+cloudfront/create-invalidation.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+cloudfront/update-cloud-front-origin-access-identity.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+cloudsearchdomain/upload-documents.rst#0,needs_fixture,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_malformed_value
+codeartifact/put-repository-permissions-policy.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+codecommit/batch-disassociate-approval-rule-template-from-repositories.rst#0,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+codecommit/merge-pull-request-by-squash.rst#0,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+codepipeline/delete-custom-action-type.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+cognito-idp/create-identity-provider.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+cognito-idp/update-identity-provider.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+dynamodb/create-table.rst#5,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+dynamodb/put-item.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+dynamodb/query.rst#2,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+dynamodb/query.rst#3,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+dynamodb/transact-write-items.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+ec2/create-fleet.rst#3,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+ecr/set-repository-policy.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+eks/update-addon.rst#4,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+elbv2/create-rule.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+gamelift/update-game-session-queue.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+greengrassv2/create-component-version.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+greengrassv2/create-component-version.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+iam/create-role.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+iam/get-access-key-last-used.rst#0,placeholder,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_param_validation
+imagebuilder/untag-resource.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+iot/update-audit-suppression.rst#0,placeholder,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_param_validation
+iotsitewise/batch-put-asset-property-value.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+iotsitewise/update-access-policy.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+ivs-realtime/update-stage.rst#0,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_malformed_value
+kendra/describe-index.rst#0,placeholder,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_param_validation
+kms/decrypt.rst#2,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+kms/verify.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+lakeformation/get-effective-permissions-for-path.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+lakeformation/get-work-unit-results.rst#0,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+lakeformation/list-permissions.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+lakeformation/list-permissions.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+lakeformation/update-table-objects.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+lambda/invoke.rst#1,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+mediastore-data/put-object.rst#0,needs_fixture,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_malformed_value
+omics/create-share.rst#0,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+omics/start-read-set-import-job.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+pinpoint/send-messages.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+redshift/accept-reserved-node-exchange.rst#0,doc_bug,yes,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_unknown_option
+route53domains/update-domain-contact.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+route53resolver/create-resolver-endpoint.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+s3api/put-object.rst#0,needs_fixture,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_malformed_value
+s3api/put-object.rst#1,needs_fixture,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_malformed_value
+s3control/put-access-point-policy.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+servicecatalog/search-provisioned-products.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+ses/send-raw-email.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+ssm/create-patch-baseline.rst#2,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+ssm/describe-maintenance-window-executions.rst#0,placeholder,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_param_validation
+ssm/describe-maintenance-window-tasks.rst#1,placeholder,no,pilot hand triage (tests/golden/pilot_rejected.jsonl),awscli==1.46.3,rejected_param_validation
+ssm/start-change-request-execution.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+transcribe/start-transcription-job.rst#4,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+transcribe/start-transcription-job.rst#8,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+vpc-lattice/put-auth-policy.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+waf/update-ip-set.rst#1,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+wafv2/update-web-acl.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file
+xray/create-sampling-rule.rst#0,needs_fixture,no,pilot hand triage: needs a local file (docs/RESEARCH.md),awscli==1.46.3,needs_local_file

@@ -477,6 +477,16 @@ def _totals(totals: dict) -> str:
         _tile("Undecided", _count(totals.get("undecided")), "no rule or model classified it"),
         _tile("Repair cost", _usd(cost.get("usd")), "; ".join(part for part in per_fix if part)),
     ]
+    if _is_number(totals.get("version_matrix")) and totals["version_matrix"]:
+        tiles.append(
+            _tile(
+                "Valid only for some versions",
+                _count(totals.get("version_only")),
+                f"of {_count(totals['version_matrix'])} run under every version; "
+                "a person says which one the page targets",
+                "warn",
+            )
+        )
     by_status = [
         [_esc(_STATUS[name][0] if name in _STATUS else name), _count(count)]
         for name, count in _mapping(totals.get("by_status")).items()

@@ -423,3 +423,70 @@ def test_a_command_hidden_by_a_non_breaking_space_is_still_a_command():
     assert markdown.bare_block(f"aws{NBSP}s3 ls") == ("output", "text")
     record = one(fence(f"aws{NBSP}s3 ls"))
     assert (record["kind"], record["code"]) == ("command", "aws s3 ls")
+
+
+# Commands the layout model took for text, as in a blog post printed to PDF
+
+
+def test_a_prompted_aws_line_in_a_paragraph_or_a_list_item_is_a_command():
+    text = (
+        "Clone the repository:\n\n"
+        "- $ git clone https://github.com/example/repo\n"
+        "- $ aws cloudformation create-stack --stack-name job "
+        "--capabilities CAPABILITY\\_NAMED\\_IAM\n\n"
+        "#Get login credentials\n\n"
+        "$ aws ecr get-login --region us-west-2 --no-include-email\n\n"
+        "$ docker tag job &lt;YourAccountNumber&gt;.dkr.ecr.us-west-2.amazonaws.com/job\n"
+    )
+    records = pdf.parse_markdown(text, "book.pdf", Path("saved.md"))
+    assert summary(records) == [
+        ("book.pdf#0", 4, "command", "bash", "ok", [], ["recovered_from_paragraph"]),
+        ("book.pdf#1", 8, "command", "bash", "ok", [], ["recovered_from_paragraph"]),
+    ]
+    first, second = records
+    assert first["code"] == (
+        "$ aws cloudformation create-stack --stack-name job --capabilities CAPABILITY_NAMED_IAM"
+    )
+    assert first["conversion"]["original"] == (
+        "$ aws cloudformation create-stack --stack-name job --capabilities CAPABILITY\\_NAMED\\_IAM"
+    )
+    assert second["code"] == "$ aws ecr get-login --region us-west-2 --no-include-email"
+    assert "original" not in second["conversion"]
+    for record in records:
+        jsonschema.validate({**record, "target": "awscli==2.43.2"}, SCHEMA)
+
+
+def test_html_entities_in_a_recovered_command_are_undone():
+    record = one("Run:\n\n$ aws s3 cp a.txt s3://b/&lt;key&gt; --acl private\n")
+    assert record["code"] == "$ aws s3 cp a.txt s3://b/<key> --acl private"
+    assert record["conversion"]["original"] == "$ aws s3 cp a.txt s3://b/&lt;key&gt; --acl private"
+
+
+def test_only_a_line_that_starts_with_the_prompt_is_recovered():
+    text = "The command $ aws s3 ls lists your buckets.\n\nType aws s3 ls to list them.\n\n$ aws\n"
+    assert pdf.parse_markdown(text, "book.pdf", Path("saved.md")) == []
+
+
+def test_a_prompted_line_inside_a_block_is_not_read_twice():
+    text = fence("$ aws s3 ls\n$ aws s3 mb s3://b") + "\n    $ aws s3 rb s3://b\n"
+    records = pdf.parse_markdown(text, "book.pdf", Path("saved.md"))
+    assert [(r["source"]["line"], r["code"]) for r in records] == [
+        (4, "$ aws s3 ls\n$ aws s3 mb s3://b"),
+        (8, "$ aws s3 rb s3://b"),
+    ]
+    assert all("recovered_from_paragraph" not in r["conversion"]["repairs"] for r in records)
+
+
+def test_icon_glyphs_and_a_copy_button_label_are_taken_off_a_block():
+    converted = "  Bash aws lambda invoke --function-name f out"
+    record = one(fence(converted))
+    assert (record["kind"], record["language"]) == ("command", "bash")
+    assert record["code"] == "aws lambda invoke --function-name f out"
+    assert record["conversion"]["repairs"] == ["copy_button_label"]
+    assert record["conversion"]["original"] == converted
+    assert record["conversion"]["confidence"] == "ok"
+
+
+def test_a_label_without_icon_glyphs_is_left_alone():
+    record = one(fence("bash aws s3 ls"))
+    assert record["kind"] != "command" or record["code"] == "bash aws s3 ls"
