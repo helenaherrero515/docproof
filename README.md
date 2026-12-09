@@ -70,6 +70,8 @@ That puts the whole set at roughly 70 broken commands (95% confidence interval: 
 
 The sample and the first run come from a pilot whose scripts and raw results are in [`pilot/`](pilot/README.md). Rerunning it through `docproof scan` corrected the pilot's count from 10 doc bugs to 8; the write-up is in [docs/RESEARCH.md](docs/RESEARCH.md).
 
+**The whole corpus, December 9.** `docproof scan` on all 7,049 commands with `--fixtures` took 91 minutes at 8 workers: 6,653 accepted (94.4%) and 325 failures. The rules settle 175 of them: 28 doc bugs, 131 that need a local file and 16 placeholders. SIE triage sends 89 of the other 150 to repair and 46 to a person. Those 89 are not all doc bugs. A look at 14 of them found output or file contents pasted inside the command block (4), CLI v2's `--cli-binary-format` (1) and example IDs too short for the schema (2), next to some that look like real doc bugs. The answer key the routing was measured on has few failures of those kinds, so the full count of doc bugs stays an estimate until the 150 are labeled.
+
 ## Results
 
 | What was measured | Result (Wilson 95% interval) | Target |

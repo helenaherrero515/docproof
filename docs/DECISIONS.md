@@ -79,6 +79,7 @@ A running log. Add a row when a decision changes a requirement, a threshold, a m
 
 ## Known gaps
 
+- **D-70's second witness is loose on kinds of failure the answer key barely has.** On all 7,049 commands (December 9), SIE triage sends 89 of the 150 failures the rules leave open to repair. Among them are blocks with output or file contents pasted after the command (the CLI reads `{` and `CORSRules:` as unknown options), CLI v2's `--cli-binary-format` in the v1 examples, and example IDs too short for the schema. Counting an unknown-option rejection only when every rejected token is a `--` option that no other CLI version has would send 33 of the 89 to a person, but also 11 of the 38 doc bugs the test half sends to repair (elided tokens such as "The full token has been omitted for brevity", and the `lambda invoke` pairs). It is not done. A fix still has to pass its rerun, its prose check and a person's approval before any PR, and `scan --also-target` already hands version-only commands to a person (D-66).
 - **NFR-1 is not met.** The target is 1,000 commands in under 5 minutes on 4 CPUs. Measured on this machine (16 logical CPUs, Docker Desktop): about 8 minutes per 1,000 at 8 workers. The AWS CLI costs about 1.5 CPU-seconds per command and container start adds about 0.26 s. Options: deduplicate identical commands, or run several commands per container, which changes SR-4.
 - **`/work` is `noexec`.** A snippet that runs `./script.sh` fails; `sh script.sh` works.
 - **No way to put files into the sandbox yet.** Needed for fixtures (FR-3).

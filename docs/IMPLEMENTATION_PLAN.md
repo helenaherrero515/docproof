@@ -164,7 +164,7 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 | Release | Date | Scope |
 | --- | --- | --- |
 | v0.2 | Dec 12, mentoring | Fixtures (FR-3), version matrix (FR-12), PDF polish, a GitHub Action wrapper |
-| v0.3 | Dec 20, final judging | One or two reviewed upstream PRs, Claude model-ID checks (FR-13), a full 7,049-command scan |
+| v0.3 | Dec 20, final judging | One or two reviewed upstream PRs, Claude model-ID checks (FR-13), a full 7,049-command scan (run on December 9: 6,653 accepted, 325 failures, 28 doc bugs by rule, 89 more sent to repair by SIE triage, not all of them doc bugs; see Known gaps in DECISIONS.md) |
 
 ## Budget
 
