@@ -14,10 +14,10 @@ from docproof.sie import SIE, SIEError, SIEUnavailable
 from docproof.triage import rules
 from docproof.triage.classify import (
     CODE_CHARS,
-    DECIDE_QUESTION,
     ERROR_CHARS,
     HUMAN_AT,
     LABELS,
+    PARSER_REJECTIONS,
     REPAIR_AT,
     SECOND_OPINION_BELOW,
     classify,
@@ -48,7 +48,8 @@ RECORD = {
 
 
 class StubSIE:
-    """``classify`` ranks ``top`` first with ``score``; ``decide`` answers ``decide_p``."""
+    """``classify`` ranks ``top`` first with ``score``. Triage never asks ``decide``
+    (D-70), so the stub fails a test that does."""
 
     def __init__(self, top, score, decide_p=None):
         self.top, self.score, self.decide_p = top, score, decide_p
@@ -87,9 +88,18 @@ def test_label_texts_fit_what_the_model_accepts():
 def test_thresholds_are_the_ones_in_the_orchestration_doc():
     doc = (ROOT / "docs" / "ORCHESTRATION.md").read_text(encoding="utf-8")
     assert (REPAIR_AT, HUMAN_AT, SECOND_OPINION_BELOW) == (0.8, 0.4, 0.6)
-    assert "Top score under 0.6, or a top class of `doc_bug`, gets a Decide second opinion" in doc
+    assert "A `doc_bug` goes to repair only when the tool's parser rejected the command" in doc
+    assert "another class at 0.6 or more is reported, under 0.6 goes to a person" in doc
     assert "0.8 or more: repair. 0.4 to 0.8: human queue. Under 0.4: not a doc bug" in doc
-    assert DECIDE_QUESTION in doc
+
+
+def test_parser_rejections_are_outcomes_the_runner_can_return():
+    from docproof.sandbox import levels
+
+    source = Path(levels.__file__).read_text(encoding="utf-8")
+    for outcome in PARSER_REJECTIONS:
+        assert f'"{outcome}"' in source
+    assert "rejected_url_param_fetch" not in PARSER_REJECTIONS  # the sandbox has no network
 
 
 # The text the models read
@@ -133,47 +143,43 @@ def test_one_missing_half_is_named_not_hidden():
 # classify
 
 
-def test_a_confident_class_that_is_not_a_doc_bug_needs_no_second_opinion():
-    sie = StubSIE("needs_fixture", 0.93)
-    assert classify(RECORD, sie) == {
-        "class": "needs_fixture",
-        "classify_score": 0.93,
-        "decide_p": None,
-    }
+@pytest.mark.parametrize("top", CLASSES)
+@pytest.mark.parametrize("score", [0.31, 0.59, 0.6, 0.97])
+def test_classify_asks_classify_only(top, score):
+    sie = StubSIE(top, score)
+    assert classify(RECORD, sie) == {"class": top, "classify_score": score, "parser_rejected": True}
     assert [call[0] for call in sie.calls] == ["classify"]
 
 
-def test_a_score_of_exactly_point_six_is_confident():
-    sie = StubSIE("placeholder", SECOND_OPINION_BELOW)
-    assert classify(RECORD, sie)["decide_p"] is None
-
-
-@pytest.mark.parametrize("top", [c for c in CLASSES if c != "doc_bug"])
-def test_an_unsure_class_gets_a_second_opinion(top):
-    sie = StubSIE(top, 0.59, decide_p=0.2)
-    assert classify(RECORD, sie) == {"class": top, "classify_score": 0.59, "decide_p": 0.2}
-    assert [call[0] for call in sie.calls] == ["classify", "decide"]
-
-
-@pytest.mark.parametrize("score", [0.31, 0.6, 0.97])
-def test_a_doc_bug_always_gets_a_second_opinion(score):
-    sie = StubSIE("doc_bug", score, decide_p=0.85)
-    assert classify(RECORD, sie) == {"class": "doc_bug", "classify_score": score, "decide_p": 0.85}
-
-
-def test_both_models_read_the_same_evidence_and_the_documented_question():
-    sie = StubSIE("doc_bug", 0.9, decide_p=0.9)
+def test_classify_reads_the_evidence_with_every_label():
+    sie = StubSIE("doc_bug", 0.9)
     classify(RECORD, sie)
-    (_, text, labels), (_, question, context) = sie.calls
-    assert text == context == evidence(RECORD)
+    ((_, text, labels),) = sie.calls
+    assert text == evidence(RECORD)
     assert labels == list(LABELS.values())
-    assert question == "Would this fail for a reader who swapped in real values?"
+
+
+@pytest.mark.parametrize(
+    "run, rejected",
+    [
+        ({"outcome": "rejected_unknown_option", "error": "Unknown options: --name"}, True),
+        ({"outcome": "rejected_param_validation", "error": "Invalid length"}, True),
+        ({"outcome": "rejected_missing_required", "error": "required: --name"}, True),
+        ({"outcome": "rejected_url_param_fetch", "error": "Unable to retrieve"}, False),
+        ({"outcome": "needs_local_file", "error": "No such file"}, False),
+        ({"outcome": "timeout", "error": "timed out"}, False),
+        ({"error": "no outcome recorded"}, False),
+    ],
+)
+def test_parser_rejected_is_the_run_outcome(run, rejected):
+    record = {"code": RECORD["code"], "run": run}
+    assert classify(record, StubSIE("doc_bug", 0.9))["parser_rejected"] is rejected
 
 
 def test_the_result_is_a_valid_triage_section_with_no_rule():
-    for sie in (StubSIE("emulator_gap", 0.8), StubSIE("doc_bug", 0.5, decide_p=1.0)):
+    for sie in (StubSIE("emulator_gap", 0.8), StubSIE("doc_bug", 0.5)):
         section = classify(RECORD, sie)
-        assert set(section) == {"class", "classify_score", "decide_p"}
+        assert set(section) == {"class", "classify_score", "parser_rejected"}
         jsonschema.validate(section, SCHEMA["properties"]["triage"] | {"$defs": SCHEMA["$defs"]})
 
 
@@ -187,27 +193,22 @@ def test_a_failed_classify_call_propagates_and_is_never_a_class(error):
     assert caught.value is error
 
 
-def test_a_failed_decide_call_propagates_instead_of_a_half_filled_section():
-    error = SIEError("the input is longer than the model reads")
-    with pytest.raises(SIEError) as caught:
-        classify(RECORD, StubSIE("doc_bug", 0.95, decide_p=error))
-    assert caught.value is error
-
-
 # route
 
 
-def section(triage_class, score=None, decide_p=None, rule=None):
+def section(triage_class, score=None, decide_p=None, rule=None, parser_rejected=None):
     built = {"class": triage_class, "classify_score": score, "decide_p": decide_p}
     if rule:
         built["rule"] = rule
+    if parser_rejected is not None:
+        built["parser_rejected"] = parser_rejected
     return built
 
 
 @pytest.mark.parametrize(
     "triage_section, expected",
     [
-        # What the table says: Decide's probability decides.
+        # What the table says: a probability (arms A0 and A1, or SIE before D-70) decides.
         (section("doc_bug", 0.9, 0.8), "repair"),
         (section("doc_bug", 0.9, 1.0), "repair"),
         (section("doc_bug", 0.45, 0.92), "repair"),
@@ -221,13 +222,20 @@ def section(triage_class, score=None, decide_p=None, rule=None):
         # Decide says doc bug, Classify says something else: the models disagree.
         (section("placeholder", 0.55, 0.95), "human"),
         (section("environment_or_harness", 0.2, 0.8), "human"),
-        # No Decide probability and no rule: never repair.
+        # No probability and no rule: a doc bug needs the parser as its second witness.
         (section("needs_fixture", 0.6), "report"),
         (section("emulator_gap", 0.99), "report"),
         (section("needs_credentials", 0.59), "human"),
         (section("placeholder"), "human"),
         (section("doc_bug", 0.99), "human"),
         (section("doc_bug"), "human"),
+        (section("doc_bug", 0.3, parser_rejected=True), "repair"),
+        (section("doc_bug", 0.99, parser_rejected=False), "human"),
+        (section("doc_bug", 0.99, parser_rejected="yes"), "human"),
+        (section("placeholder", 0.9, parser_rejected=True), "report"),
+        (section("placeholder", 0.5, parser_rejected=True), "human"),
+        # A probability outranks the parser: the table still decides.
+        (section("doc_bug", 0.9, 0.5, parser_rejected=True), "human"),
         # Decided by a rule, so no scores at all.
         (section("needs_fixture", rule="missing_paramfile"), "report"),
         (section("placeholder", rule="placeholder_min_length"), "report"),
@@ -240,17 +248,21 @@ def test_route(triage_section, expected):
     assert route(triage_section) == expected
 
 
-def test_only_a_doc_bug_a_rule_or_a_high_decide_probability_stands_behind_is_repaired():
+def test_only_a_doc_bug_with_a_second_witness_is_repaired():
     scores = [None, 0.0, 0.39, 0.4, 0.59, 0.6, 0.79, 0.8, 1.0]
     for triage_class in CLASSES:
         for score in scores:
             for decide_p in scores:
                 for rule in (None, "some_rule"):
-                    went = route(section(triage_class, score, decide_p, rule))
-                    sure = bool(rule) if decide_p is None else decide_p >= 0.8
-                    wanted = triage_class == "doc_bug" and sure
-                    assert (went == "repair") is wanted
-                    assert went in ("repair", "human", "report")
+                    for parser in (None, False, True):
+                        went = route(section(triage_class, score, decide_p, rule, parser))
+                        if decide_p is not None:
+                            sure = decide_p >= 0.8
+                        else:
+                            sure = bool(rule) or parser is True
+                        wanted = triage_class == "doc_bug" and sure
+                        assert (went == "repair") is wanted
+                        assert went in ("repair", "human", "report")
 
 
 def test_route_reads_what_the_rules_return():
@@ -309,7 +321,8 @@ def test_the_golden_record_goes_through_the_real_wrapper_to_repair():
 
     sie = SIE(Client())
     result = classify(record, sie)
-    assert result == {"class": "doc_bug", "classify_score": 0.9, "decide_p": 0.88}
+    assert result == {"class": "doc_bug", "classify_score": 0.9, "parser_rejected": True}
     assert route(result) == "repair"
-    assert "Unknown options: --name" in seen[0][1] and seen[0][1] == seen[1][1]
-    assert classify(record, sie) == result and len(seen) == 2  # the second run is all cache
+    assert [call for call, _ in seen] == ["extract"]  # Decide is not asked (D-70)
+    assert "Unknown options: --name" in seen[0][1]
+    assert classify(record, sie) == result and len(seen) == 1  # the second run is all cache

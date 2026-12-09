@@ -1,16 +1,23 @@
 """Model triage through SIE, for failures the rules in ``rules.py`` left undecided (FR-5).
 
-Classify sorts the error text plus snippet into one of the six classes with a score.
-Decide then answers "Would this fail for a reader who swapped in real values?" with a
-probability, when the top score is under 0.6 or the top class is ``doc_bug``: nothing
-goes to repair on the word of one model.
+Classify sorts the error text plus snippet into one of the six classes with a score. The
+second witness for a doc bug is the run itself: the tool's own parser rejected the command
+as written (``parser_rejected``). Nothing goes to repair on the word of one model.
 
-``route`` applies the thresholds of docs/ORCHESTRATION.md: 0.8 or more goes to repair,
-0.4 to 0.8 goes to the human queue, under 0.4 is not a doc bug. Where that table says
-nothing, ``route`` picks repair only for a ``doc_bug`` that a deterministic rule decided.
+SIE Decide is not asked here (D-70). On 168 failures with known answers it gave real doc
+bugs lower "doc bug" probabilities than failures that were not doc bugs (AUC 0.19 on the
+calibration half, 0.09 on the test half), and no rewording of the question did better
+than chance. Decide still runs the intent check in ``verify.intent``.
 
-An ``SIEError`` from either call propagates. The caller decides what an unavailable
-model means; it is never read as a class.
+``route`` turns a section into the next step. A probability (``decide_p``) comes from the
+triage model of ablation arms A0 and A1, or from SIE records written before D-70, and
+keeps the thresholds of docs/ORCHESTRATION.md: 0.8 or more goes to repair, 0.4 to 0.8 to
+the human queue, under 0.4 is not a doc bug. Without one, a rule decides; else a
+``doc_bug`` goes to repair only when the parser rejected the command, and to a person
+otherwise.
+
+An ``SIEError`` propagates. The caller decides what an unavailable model means; it is
+never read as a class.
 """
 
 from collections.abc import Mapping
@@ -50,8 +57,20 @@ REPAIR_AT = 0.8
 HUMAN_AT = 0.4
 SECOND_OPINION_BELOW = 0.6
 
-# The question of docs/ORCHESTRATION.md, word for word. Yes means a doc bug.
-DECIDE_QUESTION = "Would this fail for a reader who swapped in real values?"
+# Outcomes where the tool's parser rejected the command as written, before any network
+# call: the second witness for a doc bug. `rejected_url_param_fetch` is left out: the CLI
+# tried to fetch a parameter from a URL, and the sandbox has no network.
+PARSER_REJECTIONS = frozenset(
+    {
+        "rejected_argument_syntax",
+        "rejected_binary_format",
+        "rejected_malformed_value",
+        "rejected_missing_required",
+        "rejected_param_validation",
+        "rejected_unknown_command",
+        "rejected_unknown_option",
+    }
+)
 
 # How much of the run the models see. The error message is at the end of stderr, after the
 # usage banner, so the error keeps its tail (the last 600 characters, as the runner's own
@@ -77,32 +96,35 @@ def evidence(record: dict) -> str:
 def classify(record: dict, sie) -> dict:
     """Triage section for a failed run that the rules left undecided.
 
-    Reads record["code"] and record["run"]["error"]. ``sie`` is a ``docproof.sie.SIE``.
+    Reads record["code"] and record["run"]. ``sie`` is a ``docproof.sie.SIE``.
     Returns {"class": <one of CLASSES>, "classify_score": <top score>,
-             "decide_p": <probability of a doc bug, or None when Decide was not asked>}.
-    Raises ``SIEError`` when a model cannot answer.
+             "parser_rejected": <True when the tool's parser rejected the command>}.
+    Raises ``SIEError`` when the model cannot answer.
     """
     text = evidence(record)
     label, score = sie.classify(text, list(LABELS.values()))[0]
-    triage_class = _CLASS_BY_LABEL[label]
-    decide_p = None
-    if score < SECOND_OPINION_BELOW or triage_class == "doc_bug":
-        decide_p = sie.decide(DECIDE_QUESTION, text)
-    return {"class": triage_class, "classify_score": score, "decide_p": decide_p}
+    outcome = (record.get("run") or {}).get("outcome")
+    return {
+        "class": _CLASS_BY_LABEL[label],
+        "classify_score": score,
+        "parser_rejected": outcome in PARSER_REJECTIONS,
+    }
 
 
 def route(triage: dict) -> str:
     """Where a triaged failure goes next: "repair", "human" or "report".
 
-    With a Decide probability the table decides: under 0.4 is reported as not a doc bug,
-    0.8 or more is repaired, anything between goes to a person. Repair also needs the
-    class to be ``doc_bug``; a high probability on any other class is a disagreement
-    between the two models and goes to a person.
+    With a probability (``decide_p``: the triage model's own in arms A0 and A1, or SIE
+    Decide's in records written before D-70) the table decides: under 0.4 is reported as
+    not a doc bug, 0.8 or more is repaired, anything between goes to a person. Repair also
+    needs the class to be ``doc_bug``; a high probability on any other class is a
+    disagreement and goes to a person.
 
-    Without a Decide probability, a class a rule decided is final: a ``doc_bug`` is
-    repaired and any other class is reported, because a rule fires only when the error
-    leaves one reading. Without a rule, a ``doc_bug`` goes to a person, and any other
-    class is reported when Classify was confident (0.6 or more) and goes to a person
+    Without a probability, a class a rule decided is final: a ``doc_bug`` is repaired and
+    any other class is reported, because a rule fires only when the error leaves one
+    reading. Without a rule, a ``doc_bug`` is repaired when the tool's parser rejected the
+    command (``parser_rejected``, the second witness) and goes to a person otherwise. Any
+    other class is reported when Classify was confident (0.6 or more) and goes to a person
     otherwise.
     """
     triage_class = triage.get("class")
@@ -113,7 +135,9 @@ def route(triage: dict) -> str:
     if decide_p is None:
         if triage.get("rule"):
             return "repair" if triage_class == "doc_bug" else "report"
-        if triage_class != "doc_bug" and score is not None and score >= SECOND_OPINION_BELOW:
+        if triage_class == "doc_bug":
+            return "repair" if triage.get("parser_rejected") is True else "human"
+        if score is not None and score >= SECOND_OPINION_BELOW:
             return "report"
         return "human"
     if decide_p < HUMAN_AT:

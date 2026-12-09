@@ -25,7 +25,8 @@ import pytest
 
 from docproof import sie as sie_module
 from docproof.sie import SIE, SIEError
-from docproof.triage.classify import DECIDE_QUESTION, LABELS
+from docproof.triage.classify import LABELS
+from docproof.verify.intent import QUESTION as DECIDE_QUESTION  # Decide's one job since D-70
 
 pytestmark = [
     pytest.mark.sie,

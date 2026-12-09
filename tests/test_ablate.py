@@ -276,7 +276,8 @@ def test_a2_triages_with_rules_and_sie_and_retrieves_through_the_index(harness):
     assert found[SHORT["id"]]["triage"] == {
         "class": "placeholder",
         "classify_score": 0.9,
-    }  # confident, so no Decide call and no null left in the section
+        "parser_rejected": False,
+    }  # Classify only (D-70), and no null left in the section
     assert harness.client.triage_requests() == []
     assert found[WRONG["id"]]["fix"]["level"] == "V1"
     assert found[WRONG["id"]]["evidence"][0].startswith("widgets create-widget (CreateWidget)")

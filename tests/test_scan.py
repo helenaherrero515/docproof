@@ -248,7 +248,7 @@ def test_model_triage_is_asked_only_about_what_the_rules_left_undecided(
     out = tmp_path / "scan.jsonl"
     assert scan_widgets(widget_docs, out, "--no-models", "--model-triage") == 0
     wrong = read(out)[0]
-    assert wrong["triage"] == {"class": "doc_bug", "classify_score": 0.9, "decide_p": 0.95}
+    assert wrong["triage"] == {"class": "doc_bug", "classify_score": 0.9, "parser_rejected": True}
     assert len(asked) == 1 and "Unknown options: --name, bolt" in asked[0]
 
 

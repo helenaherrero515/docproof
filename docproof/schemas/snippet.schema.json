@@ -127,7 +127,8 @@
         },
         "rule": {"description": "Id of the deterministic rule that decided the class", "type": "string"},
         "classify_score": {"$ref": "#/$defs/probability"},
-        "decide_p": {"$ref": "#/$defs/probability"}
+        "decide_p": {"$ref": "#/$defs/probability"},
+        "parser_rejected": {"description": "SIE triage only: the tool's parser rejected the command as written, the second witness for a doc bug (D-70)", "type": "boolean"}
       }
     },
     "evidence": {"type": "array", "items": {"type": "string"}},

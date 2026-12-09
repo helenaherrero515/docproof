@@ -15,9 +15,9 @@ stateDiagram-v2
     ingested --> ran: sandbox V0, V1, V2
     ran --> passed: accepted at the target level
     ran --> triaged: any failure
-    triaged --> reported: not a doc bug (a rule says so, or decide_p under 0.4)
-    triaged --> human_queue: unsure (0.4 to 0.8)
-    triaged --> repairing: doc bug (a rule says so, or decide_p 0.8 or more)
+    triaged --> reported: not a doc bug (a rule says so, or Classify 0.6 or more)
+    triaged --> human_queue: unsure (no second witness)
+    triaged --> repairing: doc bug (a rule says so, or Classify and the parser agree)
     repairing --> verifying: propose_fix
     verifying --> repairing: fails, attempts under 3
     verifying --> human_queue: 3 failed attempts, or intent_p under 0.7
@@ -39,14 +39,14 @@ Every state ends in the report. Nothing is dropped silently: a snippet that coul
 | --- | --- | --- | --- | --- |
 | PDF to text | Document to markdown | Docling (LightOnOCR for scans) | PDF pages to Markdown with code fences | A block that fails the V0 parse is flagged low confidence |
 | Snippet facts | Structured output | GLiNER2, schema mode | Prose around a snippet to prerequisites, env vars, files, placeholders, expected output, target version | Fields scoring under 0.5 are dropped; regex rules back it up |
-| Failure triage | Classify | GLiClass instruct large v1.0 | Error text plus snippet to one of six classes with a score | Top score under 0.6, or a top class of `doc_bug`, gets a Decide second opinion |
-| Doc bug or not | Decide | GLiNER2.5-Decide | "Would this fail for a reader who swapped in real values?" to yes or no with a probability | 0.8 or more: repair. 0.4 to 0.8: human queue. Under 0.4: not a doc bug |
+| Failure triage | Classify | GLiClass instruct large v1.0 | Error text plus snippet to one of six classes with a score | A `doc_bug` goes to repair only when the tool's parser rejected the command as written (the run is the second witness), and to a person otherwise; another class at 0.6 or more is reported, under 0.6 goes to a person |
+| Doc bug or not | None since D-70 | GLiNER2.5-Decide was asked "Would this fail for a reader who swapped in real values?" | On 168 failures with known answers it scored real doc bugs below the other failures (AUC 0.19 on the calibration half, 0.09 on the test half), and no rewording beat chance, so triage no longer asks it | The triage model's own probability in ablation arms A0 and A1 keeps the old table: 0.8 or more: repair. 0.4 to 0.8: human queue. Under 0.4: not a doc bug |
 | Evidence | Search | BGE-M3 dense plus SPLADE++ sparse, Qwen3 reranker | Error signature plus snippet to the top 3 chunks of help text, service model or changelog | Low rerank score: widen the query once, then "not sure" |
 | Fix still matches the prose | Decide | Same as above | Prose plus old and new snippet to yes or no with a probability | Under 0.7: human review before any PR |
 | Injection screen | Guard | Qwen3Guard-Gen-4B | Prose and code comments to a safety verdict | Unsafe text is kept out of the agent's context and listed in the report |
 | Output shape | Search (encode) | BGE-M3 | Documented versus actual output to a similarity | Used only when the JSON shape comparison can't apply |
 
-Thresholds are starting points, tuned on the 200 hand-labeled failures on Sunday, December 6.
+Thresholds were starting points, to be tuned on 200 hand-labeled failures. Those labels are not made; D-70 replaced the Decide threshold with the parser as a second witness, measured on a seeded split of 168 failures with known answers ([DECISIONS.md](DECISIONS.md)).
 
 The model ids and how each is called are in the next section. Three first choices from the plan are not on SIE Serverless and were replaced: GLiClass large v3, SPLADE-v3 and laya. Evidence goes through the index when `SIE_API_KEY` is set (`docproof/retrieve/index.py`, `rerank.py`). A service's operations are embedded the first time a failure in that service is seen, and the vectors are kept under `.docproof/index/<target>/`, keyed by both model ids and a hash of the chunks. A query is ranked dense and sparse, fused by reciprocal rank (k = 60), and the 20 best go to the reranker; chunks at or above 0.5 are evidence. Nothing at 0.5 widens the query once (the error signature and `aws <service> <operation>` without the snippet's options and values); nothing again is "not sure", an empty list. Without SIE, or when it fails, the service models answer alone, as before: the command's own operation, then the operations of the same service that accept the options it rejected. Each record's evidence source is printed, and `Stats` counts every SIE call.
 
@@ -57,7 +57,7 @@ Everything goes through `docproof/sie.py`, the only module that imports the SDK.
 | Method | Model id | SDK call | Notes |
 | --- | --- | --- | --- |
 | `classify(text, labels)` | `knowledgator/gliclass-instruct-large-v1.0` | `extract(model, {"text": ...}, labels=[...])`, read `classifications` | The six classes are sent as one-line descriptions, not as class names (`triage/classify.py`). Over-long input is refused, not cut |
-| `decide(question, text)` | `fastino/GLiNER2.5-Decide` | `system_one(model, state, {"q": {"type": "noul", "instructions": question}})`, read `answers.q.noul` | 512-token window, question included. Triage sends the last 600 characters of the error and the first 400 of the command |
+| `decide(question, text)` | `fastino/GLiNER2.5-Decide` | `system_one(model, state, {"q": {"type": "noul", "instructions": question}})`, read `answers.q.noul` | 512-token window, question included. Used by the intent check only; triage stopped asking it in D-70 |
 | `encode`, `encode_sparse` | `BAAI/bge-m3`, `prithivida/Splade_PP_en_v2` | `encode` | Batches of 64 |
 | `rerank` | `Qwen/Qwen3-Reranker-4B` | `score` | |
 | `extract` | `fastino/gliner2-large-v1` | `extract` | 512-token window |
@@ -71,10 +71,9 @@ The SDK retries a 429 itself and honors `Retry-After`; the client adds a cap on 
 Each decision tries the cheapest mechanism that can settle it and escalates only when that mechanism is unsure:
 
 1. **Rules.** Deterministic checks on the error text and the service model. An unknown option is matched against the operation's real parameter list before any model runs. "Blob values must be a path to a file" is a missing fixture. A rule fires only when the error leaves one reading, so what a rule decides is final: its doc bugs go to repair without a model's opinion.
-2. **SIE Classify.** One of six classes with a score.
-3. **SIE Decide.** A second opinion with a probability when the Classify score is under 0.6.
-4. **Gemini.** Only for snippets that reach `repairing`.
-5. **A person.** For anything in the uncertain band, anything unverifiable, and every push.
+2. **SIE Classify.** One of six classes with a score. A `doc_bug` needs a second witness: the tool's parser rejected the command as written. Until D-70 the second opinion was SIE Decide, which measured worse than chance on this question.
+3. **Gemini.** Only for snippets that reach `repairing`.
+4. **A person.** For anything in the uncertain band, anything unverifiable, and every push.
 
 SIE's reranker picks between close candidates such as `--name` and `--share-name`.
 
@@ -125,7 +124,7 @@ The session authenticates with `GEMINI_API_KEY` only. The loop is tested with a 
 
 | Point | Trigger | What the person sees |
 | --- | --- | --- |
-| Human queue | `decide_p` between 0.4 and 0.8, a low rerank score after one widened query, 3 failed repair attempts, or `intent_p` under 0.7 | The bug card and what the agent tried |
+| Human queue | A `doc_bug` from Classify without the parser as a second witness, another class under 0.6, a probability between 0.4 and 0.8 (arms A0 and A1), a low rerank score after one widened query, 3 failed repair attempts, or `intent_p` under 0.7 | The bug card and what the agent tried |
 | Version question | A snippet valid for one tool version only (for example `lambda/invoke.rst`, v2-only) | A question: which version does this doc target? |
 | Approval prompt | Before pushing a branch, opening a PR, any V3 run or any spend | The diff, its evidence and the verification level; the answer is recorded with who and when |
 
