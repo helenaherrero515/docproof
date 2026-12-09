@@ -114,6 +114,30 @@ def test_arms_without_a_gemini_key_are_listed_as_not_run(workspace, capsys):
     assert "A0: not run (GEMINI_API_KEY is not set)" in capsys.readouterr().out
 
 
+def test_arms_from_an_earlier_run_are_shown_and_a_run_now_replaces_its_namesake(workspace):
+    earlier = workspace / "earlier.json"
+    earlier.write_text(
+        json.dumps({"arms": {"A0": {"skipped": "earlier A0"}, "A2": {"skipped": "earlier A2"}}}),
+        encoding="utf-8",
+    )
+    assert evaluate("--arms-from", str(earlier)) == 0
+    results = json.loads((workspace / "out" / "results.json").read_text(encoding="utf-8"))
+    assert results["arms"] == {"A0": {"skipped": "earlier A0"}, "A2": {"skipped": "earlier A2"}}
+    assert evaluate("--arms-from", str(earlier), "--arms", "A2") == 0  # no key: A2 is skipped now
+    results = json.loads((workspace / "out" / "results.json").read_text(encoding="utf-8"))
+    assert results["arms"]["A0"] == {"skipped": "earlier A0"}
+    assert results["arms"]["A2"] == {"skipped": "GEMINI_API_KEY is not set"}
+
+
+@pytest.mark.parametrize("content", ["not json", "[]", "{}", '{"arms": {}}', '{"arms": [1]}'])
+def test_arms_from_a_file_without_arms_is_refused(workspace, content, capsys):
+    earlier = workspace / "earlier.json"
+    earlier.write_text(content, encoding="utf-8")
+    assert evaluate("--arms-from", str(earlier)) == 1
+    assert str(earlier) in capsys.readouterr().err
+    assert not (workspace / "out" / "results.json").exists()
+
+
 @pytest.fixture
 def services(workspace, monkeypatch):
     """A Gemini key and client, a ready sandbox that plays the CLI, and the arms' records

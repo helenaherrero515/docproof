@@ -185,6 +185,12 @@ def _add_eval_arguments(sub: argparse.ArgumentParser) -> None:
     )
     sub.add_argument("--limit", type=int, help="failures per arm, drawn with --seed")
     sub.add_argument("--seed", type=int, default=7, help="seed for --limit (default 7)")
+    sub.add_argument(
+        "--arms-from",
+        type=Path,
+        help="results.json of an earlier `docproof eval`: its arms are shown beside any "
+        "arm run now, which replaces the earlier one of the same name",
+    )
     sub.add_argument("--docs", type=Path, help="the scanned docs, to show the agent the prose")
     sub.add_argument(
         "--trees",
@@ -1090,11 +1096,23 @@ def evaluate(args: argparse.Namespace) -> int:
     labels = labeling.load_labels(args.labels) if args.labels else None
     reviews = metrics.load_reviews(args.reviews) if args.reviews else None
     arms = None
+    if args.arms_from:
+        try:
+            arms = json.loads(args.arms_from.read_text(encoding="utf-8")).get("arms")
+        except (OSError, ValueError, AttributeError) as error:
+            print(f"docproof eval: cannot read arms from {args.arms_from}: {error}",
+                  file=sys.stderr)  # fmt: skip
+            return 1
+        if not isinstance(arms, dict) or not arms:
+            print(f"docproof eval: {args.arms_from} holds no arm results", file=sys.stderr)
+            return 1
+        print(f"arms {', '.join(arms)} read from {args.arms_from}")
     if names:
         inputs, prose = _arm_inputs(args, records, pairs)
         print(f"running {', '.join(names)} on {len(inputs)} failures")
-        arms = _run_arms(args, names, inputs, prose, labels, pairs)
-        for name, arm in arms.items():
+        ran = _run_arms(args, names, inputs, prose, labels, pairs)
+        arms = {**(arms or {}), **ran}
+        for name, arm in ran.items():
             if "skipped" in arm:
                 print(f"  {name}: not run ({arm['skipped']})")
             else:
