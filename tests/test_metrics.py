@@ -774,6 +774,20 @@ def test_the_table_compares_the_arms_and_quotes_their_names_safely():
     assert table_row(markdown, "`A9`")[1:] == [NOT_MEASURED] * 6
 
 
+def test_an_arms_dollars_per_fix_include_its_triage_when_it_says_so():
+    metrics = summarize([repaired("a#0", cost=cost())])["metrics"]
+    arms = {
+        "A0": {"metrics": metrics, "usd_per_verified_fix": 0.0377},  # triage and repair
+        "A2": {"metrics": metrics, "usd_per_verified_fix": None},  # no total: repair alone
+        "A9": {"metrics": metrics, "usd_per_verified_fix": True},
+    }
+    markdown = to_markdown(summarize([], arms=arms))
+    assert table_row(markdown, "`A0`")[4] == "$0.0377"
+    assert table_row(markdown, "`A2`")[4] == "$0.0200"
+    assert table_row(markdown, "`A9`")[4] == "$0.0200"
+    assert table_row(markdown, "`A0`")[5] == table_row(markdown, "`A2`")[5]  # tokens: repair
+
+
 def test_the_table_takes_its_words_from_the_module_not_from_the_results():
     results = summarize([])
     for metric in results["metrics"].values():

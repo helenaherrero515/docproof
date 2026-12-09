@@ -725,7 +725,11 @@ def _notes(metrics: dict) -> list[str]:
 
 def _arm_table(arms: dict) -> list[str]:
     """One row per ablation arm. An arm is read like a results dict (its `metrics`), or
-    like the metrics themselves; whatever it lacks reads "not measured"."""
+    like the metrics themselves; whatever it lacks reads "not measured".
+
+    Dollars per verified fix are the arm's own `usd_per_verified_fix` when it has one
+    (`eval.ablate`: triage and repair together), so an arm that pays a model to triage is
+    not shown at its repair cost alone. Tokens and seconds are the repair sessions'."""
     heads = [LABELS[name] for name in _ARM_RATES]
     heads += [f"{unit} per verified fix" for unit in ("Dollars", "Tokens", "Seconds")]
     lines = ["Per ablation arm:", "", _row("Arm", *heads), _row(*["---"] * (len(heads) + 1))]
@@ -734,7 +738,11 @@ def _arm_table(arms: dict) -> list[str]:
         rates = [_rate_text(_section(metrics, rate_name), with_n=True) for rate_name in _ARM_RATES]
         # The arm's name is the caller's text: a code span keeps it inside its cell.
         cells = [code_span(name) or "(unnamed)", *rates]
-        lines.append(_row(*cells, *_per_fix(_section(metrics, "cost_and_speed"))))
+        usd, tokens, seconds = _per_fix(_section(metrics, "cost_and_speed"))
+        total = arm.get("usd_per_verified_fix") if isinstance(arm, dict) else None
+        if _is_number(total):
+            usd = f"${total:.4f}"
+        lines.append(_row(*cells, usd, tokens, seconds))
     return lines
 
 
