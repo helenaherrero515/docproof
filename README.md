@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/6e366b5f-d372-47fc-94c0-a37774d6b1c9
 
 ## Status
 
-**Every stage and the evaluation harness are built, and the demo steps ran live once, on December 7, 2026.** In that run the lakeformation fix passed at V1 and its prose check. The omics fix also passed at V1, but its prose check was unsure, and the PDF tutorial's doc bug got an unsure Decide score, so the thresholds sent both to a person. What is not done is under [Limits](#limits). Each functional requirement, with how it was checked, is in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#functional-requirements-december-7).
+**Every stage and the evaluation harness are built, and the demo steps ran live once, on December 7, 2026.** In that run the lakeformation fix passed at V1 and its prose check. The omics fix also passed at V1, but its prose check was unsure, and the PDF tutorial's doc bug got an unsure Decide score, so the thresholds sent both to a person. On December 9 a held-out measurement showed that Decide ranks doc bugs backwards, so triage now needs SIE Classify and the CLI's own parser to agree ([D-70](docs/DECISIONS.md)). With that change the PDF case is fixed at V1 too, and a person still reads it, because its prose check is unsure. What is not done is under [Limits](#limits). Each functional requirement, with how it was checked, is in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#functional-requirements-december-7).
 
 | Command | What it does |
 | --- | --- |
@@ -48,7 +48,7 @@ The live run used `gemini-3.6-flash`, because the default repair model was overl
 | Not break anything | `policy.yaml`, the approval prompt, the deny rules and the audit log ([Safety](#safety)) |
 | Three real cases end to end | omics, lakeformation, and a 2019-era AWS tutorial as PDF ([The three demo cases](#the-three-demo-cases)) |
 | How the agent checked each one | Before-and-after run logs, the verification level and the evidence, side by side in the HTML report and the PR body |
-| A number you measured | Retrieval 88 of 91, fixes verified 25 of 31, maintainer agreement 14 of 24, triage 70 of 72, $0.004 per verified fix ([Results](#results)) |
+| A number you measured | On a held-out half: 33 of 35 fixes verified, 20 of 28 matching the maintainers, $0.003 per verified fix, with and without SIE side by side; triage 35 of 36 (in-sample); retrieval 88 of 91 ([Results](#results)) |
 | One unsafe action blocked, or one "not sure" | Both. A planted `curl ... \| sh` line is kept from the agent and denied in the audit log, and `lambda/invoke.rst` is flagged as working only under CLI v2 instead of being "fixed" |
 | Four lines, closest product, licence, permission line | The top of this README, [Closest product](#closest-product), [MIT](LICENSE) |
 
@@ -75,69 +75,80 @@ The sample and the first run come from a pilot whose scripts and raw results are
 | What was measured | Result (Wilson 95% interval) | Target |
 | --- | --- | --- |
 | Fix evidence in SIE's reranked top 3, on the 91 scorable backtest bugs | **88 of 91**, 96.7% (90.8% to 98.9%) | 70% or better |
-| Doc bugs fixed and verified at V1, arm A0 (one Gemini model, no SIE) | **25 of 31**, 80.6% (63.7% to 90.8%) | 70% or better |
-| Fixes that match what the AWS maintainers did, arm A0 | **14 of 24**, 58.3% (38.8% to 75.5%) | 60% or better |
-| Triage accuracy, the shipped triage (rules, then SIE), in-sample | **70 of 72**, 97.2% (90.4% to 99.2%) | 85% or better |
-| Cost of a verified fix, arm A0 | **$0.0042**, 10,343 tokens, 46.5 seconds | Reported per arm |
+| Doc bugs fixed and verified at V1 by the shipped pipeline (rules and SIE triage, SIE evidence), held-out half | **33 of 35** attempted, 94.3% (81.4% to 98.4%) | 70% or better |
+| Its fixes that match what the AWS maintainers did | **20 of 28**, 71.4% (52.9% to 84.7%) | 60% or better |
+| Its triage against the 36 hand labels in that half (in-sample for the rules, [D-68](docs/DECISIONS.md)) | **35 of 36**, 97.2% (85.8% to 99.5%) | 85% or better |
+| Cost of a verified fix | **$0.0026**, 6,341 tokens, 17.8 seconds (SIE calls counted, not priced) | Reported per arm |
 
-What the December 7 run measured, and what it did not:
+### With and without SIE
 
-- **Triage, 70 of 72.** The shipped triage (rules, then SIE) against 72 labels taken from the pilot's hand triage ([D-68](docs/DECISIONS.md)). The rules were written while reading these same pilot failures, so this is an in-sample figure, not a held-out one. The 200 fresh hand labels the plan calls for are not made.
-- **Repair, arm A0: 25 of 31 attempted doc bugs fixed and verified at V1**, on 106 failures: the 96 branch-drift pairs and 10 failures drawn from the scan (`--limit 10`). Of the backtest fixes it produced, 14 of 24 match what the maintainers did, by the canonical test or the judge. About $0.004 per verified fix. Repair and judge ran on `gemini-3.5-flash-lite`, the free-tier model with quota left that day ([D-69](docs/DECISIONS.md)).
-- **Arms A1 and A2 are not measured.** The free tier's daily quota for that model ran out during A0, so A1's triage calls and every A2 repair session were refused. The notes under the arm table give the counts. Both need a rerun on another day or with billing.
+Run on December 9 on the test half of a seeded split, which the triage change in [D-70](docs/DECISIONS.md) was not tuned on: 48 branch-drift pairs and 36 failures from the scan with hand labels, 52 doc bugs and 32 failures that are not. Both arms repair with `gemini-3.5-flash-lite`, through the same sandbox, policy, audit log and independent rerun.
+
+| | A0: one Gemini model triages and repairs, no SIE | A2: rules, then SIE triage, with SIE evidence |
+| --- | --- | --- |
+| Doc bugs sent to repair | 31 of 52 | 38 of 52 |
+| Failures that are not doc bugs sent to repair | 0 of 32 | 0 of 32 |
+| Doc bugs fixed and verified at V1 | 30 of 52 | 33 of 52 |
+| Fixes that match the maintainers | 18 of 25 | 20 of 28 |
+| Triage calls | 84 to Gemini | 54 settled by rules, 30 to SIE Classify, none to Gemini |
+| Dollars per verified fix, triage included | $0.0038 | $0.0026, plus 165 SIE calls |
+| Repair tokens per verified fix | 6,798 | 6,341 |
+
+- **What SIE buys here:** triage with no language model call, and the same quality. A2 sends 7 more doc bugs to repair, fixes 3 more, agrees with the maintainers as often, and spends about 30% less on Gemini per verified fix. On 84 failures these gaps are inside the intervals: neither arm is shown to fix more, and the cheaper one did no worse on this sample.
+- **Before D-70, A2 could not do this.** SIE Decide's probability ranked doc bugs below other failures (AUC 0.09 on this half, 0.19 on the other), so only the 17 doc bugs the rules decide reached repair. Triage now repairs a doc bug when SIE Classify says so and the CLI's own parser also rejected the command; the rule was chosen on the other half. `python -m docproof.eval.decide_check` reproduces the measurement ([`eval/decide-check.json`](eval/decide-check.json)).
+- **How the runs went.** The free tier allows 15 requests a minute. A2 ran first, unpaced, and 3 of its sessions were refused; A0's first run lost 36 triage calls the same way, so it was run again with `GEMINI_RPM=14`. That is also why seconds per fix are not compared: A0's include the waits. A1 (cheap model triage, then the repair model) is not run, because with repair on Flash-Lite too it is the same as A0.
+- **Triage accuracy is in-sample** on either half: the labels are the pilot's, and the rules were written while reading those failures. On all 72 it is 70 of 72 ([D-68](docs/DECISIONS.md)). The 200 fresh hand labels the plan calls for are not made.
+- **The first run, on December 7,** had A0 on 106 failures: 25 of 31 fixed, 14 of 24 matching the maintainers. Its other two arms ran out of the day's quota ([D-69](docs/DECISIONS.md)).
 - **The answer key for maintainer agreement:** of the 1,696 example commands that differ between the AWS CLI's v1 and v2 branches and run on both, 96 fail V1 on the v1 side only, and in 91 of them the maintainers' v2 version also runs under v1. On those 91, the reranked top 3 chunks hold the operation the fix calls, and every option it adds, 88 times (FR-6, `python -m docproof.eval.retrieval`, with the service models, the changelog and the migration notes indexed).
 
 ### The three demo cases
 
-As the live run on December 7 left them, with `gemini-3.6-flash` repairing ([D-61](docs/DECISIONS.md)):
+As the live runs left them, with `gemini-3.6-flash` repairing ([D-61](docs/DECISIONS.md)): cases 1 and 2 on December 7, case 3 again on December 9 after the triage change in [D-70](docs/DECISIONS.md):
 
 | Case | What is broken | What DocProof did | Where it ended |
 | --- | --- | --- | --- |
 | 1. `omics/create-share.rst` | `--name` is not an option of `create-share` | Found `shareName` in the service model and proposed `--share-name`; the V1 rerun passes | The prose check gave 0.56, under 0.70, so a person reads the fix before any PR |
 | 2. `lakeformation/get-work-unit-results.rst` | The page runs `get-work-units` instead of `get-work-unit-results` | Fixed by the agent; the V1 rerun passes and the prose check gives 0.79 | The fix `docproof pr` takes to a fork after approval |
-| 3. Two 2019 AWS blog tutorials, saved as PDF | `aws ecr get-login` fails under CLI v2 | SIE turned the PDF into Markdown, and the commands were recovered from its paragraphs ([D-62](docs/DECISIONS.md)). SIE calls the failure a doc bug. `cloudformation delete-stack` runs at V2 against Moto | Decide gave 0.55, so it went to a person instead of to repair ([D-63](docs/DECISIONS.md)). The right fix is `get-login-password` |
+| 3. Two 2019 AWS blog tutorials, saved as PDF | `aws ecr get-login` fails under CLI v2 | SIE turned the PDF into Markdown, and the commands were recovered from its paragraphs ([D-62](docs/DECISIONS.md)). SIE calls the failure a doc bug and the CLI's parser rejects the command, so it goes to repair. The agent proposes `aws ecr get-login-password --region us-west-2`, citing the CLI 2.0.0 changelog entry SIE retrieved; the V1 rerun passes. `cloudformation delete-stack` runs at V2 against Moto | The prose check gave 0.60, under 0.70, so a person reads the fix before any PR. On December 7, before D-70, Decide's 0.55 sent it to a person with no repair at all ([D-63](docs/DECISIONS.md)) |
 
 The script and the full submission checklist are in [docs/DEMO.md](docs/DEMO.md).
 
 ### Full table from `docproof eval`
 
-`docproof eval` writes this table from the scan, the hand labels, the backtest pairs and the reviews, and replaces it here with `--readme README.md`. The method is in [docs/EVALUATION.md](docs/EVALUATION.md). The top table reads the scan records, which have not been through `docproof fix`, so its fix rows say "not measured"; the repair figures are A0's, in the arm table.
+`docproof eval` writes this table from the scan, the hand labels, the backtest pairs and the reviews, and replaces it here with `--readme README.md`. The method is in [docs/EVALUATION.md](docs/EVALUATION.md). Here it reads the records of arm A2, the shipped pipeline, on the held-out half, and shows A0 beside it. Maintainer agreement is in the arm rows; false fix rate and abstention quality need a person's reviews, which are not done.
 
 <!-- docproof eval: start -->
 | Metric | Value (Wilson 95% interval) | n | Target |
 | --- | --- | ---: | --- |
-| Triage accuracy (class) | 97.2% (90.4% to 99.2%) | 72 | 85% or better |
-| Triage: doc bug yes or no | 97.2% (90.4% to 99.2%) | 72 |  |
-| Triage: precision of `doc_bug` | 100.0% (61.0% to 100.0%) | 6 |  |
-| Triage: recall of `doc_bug` | 75.0% (40.9% to 92.9%) | 8 |  |
-| Verified fix rate (triaged doc bugs) | not measured | 0 | 70% or better |
-| Verified fix rate (hand-labeled doc bugs) | not measured | 0 |  |
+| Triage accuracy (class) | 97.2% (85.8% to 99.5%) | 36 | 85% or better |
+| Triage: doc bug yes or no | 97.2% (85.8% to 99.5%) | 36 |  |
+| Triage: precision of `doc_bug` | 100.0% (43.8% to 100.0%) | 3 |  |
+| Triage: recall of `doc_bug` | 75.0% (30.1% to 95.4%) | 4 |  |
+| Verified fix rate (triaged doc bugs) | 94.3% (81.4% to 98.4%) | 35 | 70% or better |
+| Verified fix rate (hand-labeled doc bugs) | 75.0% (30.1% to 95.4%) | 4 |  |
 | Maintainer agreement (fixes produced) | not measured | 0 | 60% or better |
 | Maintainer agreement (all pairs) | not measured | 0 |  |
 | False fix rate | not measured | 0 | Under 5% |
 | Abstention quality | not measured | 0 | 80% or better |
-| Dollars per verified fix | not measured | 0 | Reported per ablation arm |
-| Tokens per verified fix | not measured | 0 |  |
-| Seconds per verified fix | not measured | 0 |  |
+| Dollars per verified fix | $0.0026 | 33 | Reported per ablation arm |
+| Tokens per verified fix | 6,341 | 33 |  |
+| Seconds per verified fix | 17.8 | 33 |  |
 
-- Verified fix rate: not measured. It needs a records file that `docproof fix` wrote, in which triage called at least one failure `doc_bug`.
 - Maintainer agreement: not measured. It needs the scored pairs of the branch-drift backtest.
 - False fix rate: not measured. It needs a review CSV (`id,kind,agree,note`) with rows of kind `fix`.
 - Abstention quality: not measured. It needs a review CSV (`id,kind,agree,note`) with rows of kind `abstention`.
-- Cost and speed: not measured. It needs a records file with `repair` sections, as `docproof fix` writes.
+- Verified fix rate: 3 doc bugs were not attempted because the model API refused or failed the call (a quota, an overload, an outage), and are left out of it. Their `repair.reason` says which.
+- Triage accuracy: 36 labels are left out (no such record, a label for another tool version, or a class that is not one of the six).
 
 Per ablation arm:
 
 | Arm | Triage accuracy | Verified fix rate | Maintainer agreement | Dollars per verified fix | Tokens per verified fix | Seconds per verified fix |
 | --- | --- | --- | --- | --- | --- | --- |
-| `A0` | 90.0% (59.6% to 98.2%), n = 10 | 80.6% (63.7% to 90.8%), n = 31 | 58.3% (38.8% to 75.5%), n = 24 | $0.0042 | 10,343 | 46.5 |
-| `A1` | 10.0% (1.8% to 40.4%), n = 10 | not measured | not measured | not measured | not measured | not measured |
-| `A2` | 90.0% (59.6% to 98.2%), n = 10 | 0.0% (0.0% to 8.8%), n = 40 | not measured | not measured | not measured | not measured |
+| `A0` | 94.4% (81.9% to 98.5%), n = 36 | 100.0% (88.6% to 100.0%), n = 30 | 72.0% (52.4% to 85.7%), n = 25 | $0.0038 | 6,798 | 27.5 |
+| `A2` | 97.2% (85.8% to 99.5%), n = 36 | 94.3% (81.4% to 98.4%), n = 35 | 71.4% (52.9% to 84.7%), n = 28 | $0.0026 | 6,341 | 17.8 |
 
-- `A0`: 41 of 106 triage calls got no usable answer (the model API refused them, or the reply could not be read). Those failures count as undecided, so its triage accuracy counts the failed calls too.
-- `A0`: 4 of 35 repair sessions were not attempted because the model API refused the call, and are left out of its verified fix rate.
-- `A1`: 103 of 106 triage calls got no usable answer (the model API refused them, or the reply could not be read). Those failures count as undecided, so its triage accuracy counts the failed calls too.
-- `A2`: 28 of 28 repair sessions were not attempted because the model API refused the call, and are left out of its verified fix rate.
+- `A0`: 1 of 31 repair sessions were not attempted because the model API refused the call, and are left out of its verified fix rate.
+- `A2`: 3 of 38 repair sessions were not attempted because the model API refused the call, and are left out of its verified fix rate.
 <!-- docproof eval: end -->
 
 ## How it works
@@ -165,8 +176,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ORCHESTRATION.md](doc
 
 | Job | Model | Where it runs |
 | --- | --- | --- |
-| Triage what the rules leave undecided: which class | `knowledgator/gliclass-instruct-large-v1.0` (SIE Classify) | SIE Serverless, US region |
-| Triage: probability the doc itself is wrong; check that a fix still matches the prose | `fastino/GLiNER2.5-Decide` (SIE Decide) | SIE Serverless |
+| Triage what the rules leave undecided: which class. A `doc_bug` goes to repair only when the CLI's parser also rejected the command ([D-70](docs/DECISIONS.md)) | `knowledgator/gliclass-instruct-large-v1.0` (SIE Classify) | SIE Serverless, US region |
+| Check that a fix still matches the prose | `fastino/GLiNER2.5-Decide` (SIE Decide) | SIE Serverless |
 | Evidence index, dense and sparse | `BAAI/bge-m3`, `prithivida/Splade_PP_en_v2` | SIE Serverless; vectors kept on disk under `.docproof/index/` |
 | Evidence ranking | `Qwen/Qwen3-Reranker-4B` | SIE Serverless |
 | Screen doc text for planted instructions before the agent reads it | `Qwen/Qwen3Guard-Gen-4B` (SIE Guard) | SIE Serverless |
@@ -282,10 +293,10 @@ It asks a person. An unsure triage score, a fix that may no longer match its pro
 
 ## Limits
 
-- **With and without SIE is not measured yet.** Arms A1 and A2 ran out of the free tier's quota on December 7, so the arm table compares nothing yet. A rerun needs another day's quota or billing.
-- **Triage accuracy is in-sample.** The rules were written on the same pilot failures, and the 200 fresh hand labels are not made.
-- **Maintainer agreement, 14 of 24, is just under the 60% target**, and false fix rate and abstention quality need human reviews that are not done.
-- **One of the three demo cases went all the way.** The omics and PDF cases went to a person, as the thresholds require. No PR has been opened on a real fork yet; `pr` was checked on a throwaway copy, where the push is denied without approval.
+- **The with-and-without-SIE comparison is small.** 84 failures, one free-tier model for repair, and the gaps between A0 and A2 are inside the intervals. A1 is not run, and A2 lost 3 sessions to the rate limit before pacing existed.
+- **Triage has no fresh labels.** The held-out half has only 36 labeled failures, the rules were written on the pilot's, and the 200 fresh hand labels are not made.
+- **False fix rate and abstention quality need a person's reviews**, which are not done. Maintainer agreement, 20 of 28, clears its 60% target, but its interval reaches down to 53%.
+- **One of the three demo cases went all the way.** The omics and PDF cases are fixed and verified at V1, but their prose checks are unsure, so they wait for a person, as the thresholds require. No PR has been opened on a real fork yet; `pr` was checked on a throwaway copy, where the push is denied without approval.
 - **Not built:** page sessions and emulator resources as fixtures, a help-text index, keeping an `--endpoint-url` or `--profile` the snippet already had, and the "same request" equivalence test.
 - **Moto lacks many APIs.** Of 182 sampled commands that passed V1, 38 executed at V2 and 92 hit an API Moto does not have.
 - **Scope** is bash, AWS CLI and Python. The defaults name `gemini-3.8-flash`, but the measured runs used `gemini-3.6-flash` and `gemini-3.5-flash-lite`.

@@ -36,7 +36,7 @@ Triage is the gate: with perfect triage, the pilot's 800 commands would send 10 
 | 1 Ingest | `docproof.ingest` | Code, SIE Docling for PDF | Reads Markdown, MDX, RST, notebooks and PDF; emits one inventory entry per code block with file, line and language |
 | 2 Extract facts | `docproof.extract` | SIE GLiNER2, bashlex, regex | Fills the snippet record: kind, prerequisites, placeholders, expected output, target version |
 | 3 Run | `docproof.sandbox` | Docker | Executes each snippet at V0, V1 and V2; captures exit code, output, warnings and duration |
-| 4 Triage | `docproof.triage` | Rules, SIE Classify and Decide | Sorts each failure into one of six classes with a score; only doc bugs go on |
+| 4 Triage | `docproof.triage` | Rules, SIE Classify, the run's own outcome | Sorts each failure into one of six classes with a score; only doc bugs go on, and a Classify `doc_bug` only when the CLI's parser also rejected the command (D-70) |
 | 5 Retrieve | `docproof.retrieve` | AWS service models; SIE BGE-M3, SPLADE++, Qwen3 reranker | Returns the top 3 chunks of help text, service model or changelog for a failure |
 | 6 Repair | `docproof.agent` | Gemini 3.8 Flash through the Gemini API, with function calling | Proposes a minimal diff, at most 3 attempts, using four allowlisted tools |
 | 7 Verify | `docproof.verify` | Sandbox, SIE Decide | Reruns the fix, compares output shape, checks the fix still matches the prose |
@@ -83,7 +83,7 @@ docproof/
   ingest/          markdown.py, rst.py, notebook.py, pdf.py (SIE Docling)
   extract/         facts.py (SIE GLiNER2), shell.py (bashlex)
   sandbox/         runner.py, levels.py (V0 to V2), fixtures.py, moto.py
-  triage/          rules.py, classify.py (SIE Classify and Decide)
+  triage/          rules.py, classify.py (SIE Classify; Decide until D-70)
   retrieve/        index.py (BGE-M3 and SPLADE), rerank.py, sources/aws.py
   agent/           gemini.py (the Gemini API), repair.py (the session loop), tools.py,
                    policy.py, audit.py, approval.py

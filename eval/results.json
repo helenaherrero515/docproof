@@ -2,85 +2,85 @@
   "interval": "Wilson, 95%",
   "metrics": {
     "triage_accuracy": {
-      "k": 70,
-      "n": 72,
+      "k": 35,
+      "n": 36,
       "rate": 0.972222,
-      "low": 0.904256,
-      "high": 0.992349,
+      "low": 0.8583,
+      "high": 0.99508,
       "class_accuracy": {
-        "k": 70,
-        "n": 72,
+        "k": 35,
+        "n": 36,
         "rate": 0.972222,
-        "low": 0.904256,
-        "high": 0.992349
+        "low": 0.8583,
+        "high": 0.99508
       },
       "doc_bug_accuracy": {
-        "k": 70,
-        "n": 72,
+        "k": 35,
+        "n": 36,
         "rate": 0.972222,
-        "low": 0.904256,
-        "high": 0.992349
+        "low": 0.8583,
+        "high": 0.99508
       },
       "precision": {
-        "k": 6,
-        "n": 6,
+        "k": 3,
+        "n": 3,
         "rate": 1.0,
-        "low": 0.609657,
+        "low": 0.438494,
         "high": 1.0
       },
       "recall": {
-        "k": 6,
-        "n": 8,
+        "k": 3,
+        "n": 4,
         "rate": 0.75,
-        "low": 0.40927,
-        "high": 0.928522
+        "low": 0.300636,
+        "high": 0.954414
       },
       "of_decided": {
         "class_accuracy": {
-          "k": 70,
-          "n": 72,
+          "k": 35,
+          "n": 36,
           "rate": 0.972222,
-          "low": 0.904256,
-          "high": 0.992349
+          "low": 0.8583,
+          "high": 0.99508
         },
         "doc_bug_accuracy": {
-          "k": 70,
-          "n": 72,
+          "k": 35,
+          "n": 36,
           "rate": 0.972222,
-          "low": 0.904256,
-          "high": 0.992349
+          "low": 0.8583,
+          "high": 0.99508
         },
         "recall": {
-          "k": 6,
-          "n": 8,
+          "k": 3,
+          "n": 4,
           "rate": 0.75,
-          "low": 0.40927,
-          "high": 0.928522
+          "low": 0.300636,
+          "high": 0.954414
         }
       },
       "confusion": {
         "doc_bug": {
-          "doc_bug": 6,
-          "needs_credentials": 2
+          "doc_bug": 3,
+          "needs_credentials": 1
         },
         "placeholder": {
-          "placeholder": 5
+          "placeholder": 1
         },
         "needs_fixture": {
-          "needs_fixture": 59
+          "needs_fixture": 31
         }
       },
       "doc_bug_counts": {
-        "tp": 6,
+        "tp": 3,
         "fp": 0,
-        "fn": 2,
-        "tn": 64,
+        "fn": 1,
+        "tn": 32,
         "undecided_doc_bug": 0,
         "undecided_other": 0
       },
       "labels": 72,
       "no_triage": 0,
-      "no_record": 0,
+      "no_record": 36,
       "other_target": 0,
       "unreadable_labels": 0,
       "target": {
@@ -90,32 +90,33 @@
       }
     },
     "verified_fix_rate": {
-      "k": 0,
-      "n": 0,
-      "rate": null,
-      "low": 0.0,
-      "high": 1.0,
-      "model_unavailable": 0,
-      "by_level": {},
+      "k": 33,
+      "n": 35,
+      "rate": 0.942857,
+      "low": 0.813926,
+      "high": 0.984187,
+      "model_unavailable": 3,
+      "by_level": {
+        "V1": 33
+      },
       "unverified_fixes": 0,
       "fixes_outside_triage": 0,
       "labeled": {
-        "k": 0,
-        "n": 0,
-        "rate": null,
-        "low": 0.0,
-        "high": 1.0,
-        "no_record": 0,
+        "k": 3,
+        "n": 4,
+        "rate": 0.75,
+        "low": 0.300636,
+        "high": 0.954414,
+        "no_record": 36,
         "other_target": 0,
         "unreadable_labels": 0
       },
-      "repair_ran": false,
+      "repair_ran": true,
       "target": {
         "text": "70% or better",
         "value": 0.7,
         "better": "higher"
-      },
-      "missing": "a records file that `docproof fix` wrote, in which triage called at least one failure `doc_bug`"
+      }
     },
     "maintainer_agreement": {
       "k": 0,
@@ -191,27 +192,27 @@
       "missing": "a review CSV (`id,kind,agree,note`) with rows of kind `abstention`"
     },
     "cost_and_speed": {
-      "n": 0,
-      "sessions": 0,
-      "verified_fixes": 0,
+      "n": 38,
+      "sessions": 38,
+      "verified_fixes": 33,
       "totals": {
-        "usd": null,
-        "turns": null,
-        "input_tokens": null,
-        "output_tokens": null,
-        "thinking_tokens": null,
-        "cached_input_tokens": null,
-        "seconds": null,
-        "tokens": null
+        "usd": 0.086963,
+        "turns": 108,
+        "input_tokens": 198262,
+        "output_tokens": 10994,
+        "thinking_tokens": 0,
+        "cached_input_tokens": 0,
+        "seconds": 586.52,
+        "tokens": 209256
       },
       "known": {
-        "usd": null,
-        "turns": null,
-        "input_tokens": null,
-        "output_tokens": null,
-        "thinking_tokens": null,
-        "cached_input_tokens": null,
-        "seconds": null
+        "usd": 0.086963,
+        "turns": 108,
+        "input_tokens": 198262,
+        "output_tokens": 10994,
+        "thinking_tokens": 0,
+        "cached_input_tokens": 0,
+        "seconds": 586.52
       },
       "sessions_without": {
         "usd": 0,
@@ -224,21 +225,20 @@
       },
       "sessions_without_price": 0,
       "per_verified_fix": {
-        "usd": null,
-        "turns": null,
-        "input_tokens": null,
-        "output_tokens": null,
-        "thinking_tokens": null,
-        "cached_input_tokens": null,
-        "seconds": null,
-        "tokens": null
+        "usd": 0.002635,
+        "turns": 3.272727,
+        "input_tokens": 6007.939394,
+        "output_tokens": 333.151515,
+        "thinking_tokens": 0.0,
+        "cached_input_tokens": 0.0,
+        "seconds": 17.773333,
+        "tokens": 6341.090909
       },
       "target": {
         "text": "Reported per ablation arm",
         "value": null,
         "better": null
-      },
-      "missing": "a records file with `repair` sections, as `docproof fix` writes"
+      }
     }
   },
   "arms": {
@@ -249,39 +249,36 @@
         "triage": "gemini-3.5-flash-lite",
         "repair": "gemini-3.5-flash-lite"
       },
-      "snippets": 106,
+      "snippets": 84,
       "triage": {
         "routes": {
-          "human": 41,
-          "repair": 35,
-          "report": 30
+          "repair": 31,
+          "report": 53
         },
         "classes": {
-          "doc_bug": 35,
-          "environment_or_harness": 1,
-          "needs_fixture": 5,
-          "placeholder": 24,
-          "undecided": 41
+          "doc_bug": 31,
+          "environment_or_harness": 5,
+          "needs_fixture": 30,
+          "placeholder": 18
         },
-        "errors": 41,
+        "errors": 0,
         "cost": {
           "model": "gemini-3.5-flash-lite",
-          "usd": 0.024744,
-          "turns": 65,
-          "input_tokens": 47346,
-          "output_tokens": 4216,
+          "usd": 0.029903,
+          "turns": 84,
+          "input_tokens": 55436,
+          "output_tokens": 5309,
           "thinking_tokens": 0,
           "cached_input_tokens": 0
         }
       },
       "repair": {
-        "sessions": 35,
+        "sessions": 31,
         "statuses": {
-          "failed": 5,
-          "fixed": 26,
-          "needs_human": 4
+          "failed": 1,
+          "fixed": 30
         },
-        "verified": 25,
+        "verified": 30,
         "evidence_sources": {}
       },
       "sie_calls": {
@@ -289,94 +286,95 @@
         "retrieval": 0,
         "total": 0
       },
-      "seconds": 935.3,
+      "seconds": 963.2,
       "usd": {
-        "triage": 0.024744,
-        "repair": 0.105421,
-        "total": 0.130165,
+        "triage": 0.029903,
+        "repair": 0.083246,
+        "total": 0.113149,
         "sie_not_priced": false
       },
       "metrics": {
         "triage_accuracy": {
-          "k": 9,
-          "n": 10,
-          "rate": 0.9,
-          "low": 0.595844,
-          "high": 0.982124,
+          "k": 34,
+          "n": 36,
+          "rate": 0.944444,
+          "low": 0.81855,
+          "high": 0.98463,
           "class_accuracy": {
-            "k": 9,
-            "n": 10,
-            "rate": 0.9,
-            "low": 0.595844,
-            "high": 0.982124
+            "k": 34,
+            "n": 36,
+            "rate": 0.944444,
+            "low": 0.81855,
+            "high": 0.98463
           },
           "doc_bug_accuracy": {
-            "k": 9,
-            "n": 10,
-            "rate": 0.9,
-            "low": 0.595844,
-            "high": 0.982124
+            "k": 35,
+            "n": 36,
+            "rate": 0.972222,
+            "low": 0.8583,
+            "high": 0.99508
           },
           "precision": {
-            "k": 2,
-            "n": 2,
+            "k": 3,
+            "n": 3,
             "rate": 1.0,
-            "low": 0.342372,
+            "low": 0.438494,
             "high": 1.0
           },
           "recall": {
-            "k": 2,
-            "n": 3,
-            "rate": 0.666667,
-            "low": 0.207655,
-            "high": 0.93851
+            "k": 3,
+            "n": 4,
+            "rate": 0.75,
+            "low": 0.300636,
+            "high": 0.954414
           },
           "of_decided": {
             "class_accuracy": {
-              "k": 9,
-              "n": 10,
-              "rate": 0.9,
-              "low": 0.595844,
-              "high": 0.982124
+              "k": 34,
+              "n": 36,
+              "rate": 0.944444,
+              "low": 0.81855,
+              "high": 0.98463
             },
             "doc_bug_accuracy": {
-              "k": 9,
-              "n": 10,
-              "rate": 0.9,
-              "low": 0.595844,
-              "high": 0.982124
+              "k": 35,
+              "n": 36,
+              "rate": 0.972222,
+              "low": 0.8583,
+              "high": 0.99508
             },
             "recall": {
-              "k": 2,
-              "n": 3,
-              "rate": 0.666667,
-              "low": 0.207655,
-              "high": 0.93851
+              "k": 3,
+              "n": 4,
+              "rate": 0.75,
+              "low": 0.300636,
+              "high": 0.954414
             }
           },
           "confusion": {
             "doc_bug": {
-              "doc_bug": 2,
-              "environment_or_harness": 1
+              "doc_bug": 3,
+              "placeholder": 1
             },
             "placeholder": {
-              "placeholder": 2
+              "placeholder": 1
             },
             "needs_fixture": {
-              "needs_fixture": 5
+              "placeholder": 1,
+              "needs_fixture": 30
             }
           },
           "doc_bug_counts": {
-            "tp": 2,
+            "tp": 3,
             "fp": 0,
             "fn": 1,
-            "tn": 7,
+            "tn": 32,
             "undecided_doc_bug": 0,
             "undecided_other": 0
           },
           "labels": 72,
           "no_triage": 0,
-          "no_record": 62,
+          "no_record": 36,
           "other_target": 0,
           "unreadable_labels": 0,
           "target": {
@@ -386,381 +384,74 @@
           }
         },
         "verified_fix_rate": {
-          "k": 25,
-          "n": 31,
-          "rate": 0.806452,
-          "low": 0.637194,
-          "high": 0.908131,
-          "model_unavailable": 4,
+          "k": 30,
+          "n": 30,
+          "rate": 1.0,
+          "low": 0.886483,
+          "high": 1.0,
+          "model_unavailable": 1,
           "by_level": {
-            "V1": 25
+            "V1": 30
           },
-          "unverified_fixes": 1,
-          "fixes_outside_triage": 0,
-          "labeled": {
-            "k": 2,
-            "n": 3,
-            "rate": 0.666667,
-            "low": 0.207655,
-            "high": 0.93851,
-            "no_record": 62,
-            "other_target": 0,
-            "unreadable_labels": 0
-          },
-          "target": {
-            "text": "70% or better",
-            "value": 0.7,
-            "better": "higher"
-          }
-        },
-        "maintainer_agreement": {
-          "k": 14,
-          "n": 24,
-          "rate": 0.583333,
-          "low": 0.388343,
-          "high": 0.755327,
-          "of_fixes_produced": {
-            "k": 14,
-            "n": 24,
-            "rate": 0.583333,
-            "low": 0.388343,
-            "high": 0.755327
-          },
-          "of_all_pairs": {
-            "k": 14,
-            "n": 91,
-            "rate": 0.153846,
-            "low": 0.093911,
-            "high": 0.241823
-          },
-          "pairs": 91,
-          "fixes_produced": 24,
-          "no_fix": 67,
-          "judge_unsure": 2,
-          "unreadable": 0,
-          "by_how": {
-            "canonical": 8,
-            "request": 0,
-            "judged": 6
-          },
-          "disagreed_by_how": {
-            "canonical": 0,
-            "request": 0,
-            "judged": 8
-          },
-          "target": {
-            "text": "60% or better",
-            "value": 0.6,
-            "better": "higher"
-          }
-        },
-        "false_fix_rate": {
-          "k": 0,
-          "n": 0,
-          "rate": null,
-          "low": 0.0,
-          "high": 1.0,
-          "ids": [],
-          "unreadable": 0,
-          "other_kind": 0,
-          "target": {
-            "text": "Under 5%",
-            "value": 0.05,
-            "better": "lower"
-          },
-          "missing": "a review CSV (`id,kind,agree,note`) with rows of kind `fix`"
-        },
-        "abstention_quality": {
-          "k": 0,
-          "n": 0,
-          "rate": null,
-          "low": 0.0,
-          "high": 1.0,
-          "unreadable": 0,
-          "other_kind": 0,
-          "target": {
-            "text": "80% or better",
-            "value": 0.8,
-            "better": "higher"
-          },
-          "missing": "a review CSV (`id,kind,agree,note`) with rows of kind `abstention`"
-        },
-        "cost_and_speed": {
-          "n": 35,
-          "sessions": 35,
-          "verified_fixes": 25,
-          "totals": {
-            "usd": 0.105421,
-            "turns": 118,
-            "input_tokens": 245926,
-            "output_tokens": 12658,
-            "thinking_tokens": 0,
-            "cached_input_tokens": 4043,
-            "seconds": 1162.65,
-            "tokens": 258584
-          },
-          "known": {
-            "usd": 0.105421,
-            "turns": 118,
-            "input_tokens": 245926,
-            "output_tokens": 12658,
-            "thinking_tokens": 0,
-            "cached_input_tokens": 4043,
-            "seconds": 1162.65
-          },
-          "sessions_without": {
-            "usd": 0,
-            "turns": 0,
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "thinking_tokens": 0,
-            "cached_input_tokens": 0,
-            "seconds": 0
-          },
-          "sessions_without_price": 0,
-          "per_verified_fix": {
-            "usd": 0.004217,
-            "turns": 4.72,
-            "input_tokens": 9837.04,
-            "output_tokens": 506.32,
-            "thinking_tokens": 0.0,
-            "cached_input_tokens": 161.72,
-            "seconds": 46.506,
-            "tokens": 10343.36
-          },
-          "target": {
-            "text": "Reported per ablation arm",
-            "value": null,
-            "better": null
-          }
-        }
-      },
-      "usd_per_verified_fix": 0.005207,
-      "judge": {
-        "model": "gemini-3.5-flash-lite",
-        "cases": 16,
-        "verdicts": {
-          "equivalent": 6,
-          "different": 8,
-          "unsure": 2
-        },
-        "errors": 2,
-        "cost": {
-          "model": "gemini-3.5-flash-lite",
-          "usd": 0.005182,
-          "turns": 14,
-          "input_tokens": 11898,
-          "output_tokens": 645,
-          "thinking_tokens": 0,
-          "cached_input_tokens": 0
-        },
-        "cases_file": ".docproof\\eval\\arms\\A0-judged.jsonl"
-      }
-    },
-    "A1": {
-      "arm": "A1",
-      "description": "Gemini 3.5 Flash-Lite triages with the full reference, the repair model repairs",
-      "models": {
-        "triage": "gemini-3.5-flash-lite",
-        "repair": "gemini-3.5-flash-lite"
-      },
-      "snippets": 106,
-      "triage": {
-        "routes": {
-          "human": 103,
-          "report": 3
-        },
-        "classes": {
-          "needs_fixture": 1,
-          "placeholder": 2,
-          "undecided": 103
-        },
-        "errors": 103,
-        "cost": {
-          "model": "gemini-3.5-flash-lite",
-          "usd": 0.000902,
-          "turns": 3,
-          "input_tokens": 1764,
-          "output_tokens": 149,
-          "thinking_tokens": 0,
-          "cached_input_tokens": 0
-        }
-      },
-      "repair": {
-        "sessions": 0,
-        "statuses": {},
-        "verified": 0,
-        "evidence_sources": {}
-      },
-      "sie_calls": {
-        "triage": 0,
-        "retrieval": 0,
-        "total": 0
-      },
-      "seconds": 243.5,
-      "usd": {
-        "triage": 0.000902,
-        "repair": 0,
-        "total": 0.000902,
-        "sie_not_priced": false
-      },
-      "metrics": {
-        "triage_accuracy": {
-          "k": 1,
-          "n": 10,
-          "rate": 0.1,
-          "low": 0.017876,
-          "high": 0.404156,
-          "class_accuracy": {
-            "k": 1,
-            "n": 10,
-            "rate": 0.1,
-            "low": 0.017876,
-            "high": 0.404156
-          },
-          "doc_bug_accuracy": {
-            "k": 1,
-            "n": 10,
-            "rate": 0.1,
-            "low": 0.017876,
-            "high": 0.404156
-          },
-          "precision": {
-            "k": 0,
-            "n": 0,
-            "rate": null,
-            "low": 0.0,
-            "high": 1.0
-          },
-          "recall": {
-            "k": 0,
-            "n": 3,
-            "rate": 0.0,
-            "low": 0.0,
-            "high": 0.561506
-          },
-          "of_decided": {
-            "class_accuracy": {
-              "k": 1,
-              "n": 1,
-              "rate": 1.0,
-              "low": 0.206543,
-              "high": 1.0
-            },
-            "doc_bug_accuracy": {
-              "k": 1,
-              "n": 1,
-              "rate": 1.0,
-              "low": 0.206543,
-              "high": 1.0
-            },
-            "recall": {
-              "k": 0,
-              "n": 0,
-              "rate": null,
-              "low": 0.0,
-              "high": 1.0
-            }
-          },
-          "confusion": {
-            "doc_bug": {
-              "undecided": 3
-            },
-            "placeholder": {
-              "undecided": 2
-            },
-            "needs_fixture": {
-              "needs_fixture": 1,
-              "undecided": 4
-            }
-          },
-          "doc_bug_counts": {
-            "tp": 0,
-            "fp": 0,
-            "fn": 0,
-            "tn": 1,
-            "undecided_doc_bug": 3,
-            "undecided_other": 6
-          },
-          "labels": 72,
-          "no_triage": 9,
-          "no_record": 62,
-          "other_target": 0,
-          "unreadable_labels": 0,
-          "target": {
-            "text": "85% or better",
-            "value": 0.85,
-            "better": "higher"
-          }
-        },
-        "verified_fix_rate": {
-          "k": 0,
-          "n": 0,
-          "rate": null,
-          "low": 0.0,
-          "high": 1.0,
-          "model_unavailable": 0,
-          "by_level": {},
           "unverified_fixes": 0,
           "fixes_outside_triage": 0,
           "labeled": {
-            "k": 0,
-            "n": 3,
-            "rate": 0.0,
-            "low": 0.0,
-            "high": 0.561506,
-            "no_record": 62,
+            "k": 3,
+            "n": 4,
+            "rate": 0.75,
+            "low": 0.300636,
+            "high": 0.954414,
+            "no_record": 36,
             "other_target": 0,
             "unreadable_labels": 0
           },
+          "repair_ran": true,
           "target": {
             "text": "70% or better",
             "value": 0.7,
             "better": "higher"
-          },
-          "missing": "a records file in which triage called at least one failure `doc_bug`"
+          }
         },
         "maintainer_agreement": {
-          "k": 0,
-          "n": 0,
-          "rate": null,
-          "low": 0.0,
-          "high": 1.0,
+          "k": 18,
+          "n": 25,
+          "rate": 0.72,
+          "low": 0.52423,
+          "high": 0.857163,
           "of_fixes_produced": {
-            "k": 0,
-            "n": 0,
-            "rate": null,
-            "low": 0.0,
-            "high": 1.0
+            "k": 18,
+            "n": 25,
+            "rate": 0.72,
+            "low": 0.52423,
+            "high": 0.857163
           },
           "of_all_pairs": {
-            "k": 0,
-            "n": 91,
-            "rate": 0.0,
-            "low": 0.0,
-            "high": 0.040505
+            "k": 18,
+            "n": 45,
+            "rate": 0.4,
+            "low": 0.270247,
+            "high": 0.545484
           },
-          "pairs": 91,
-          "fixes_produced": 0,
-          "no_fix": 91,
+          "pairs": 45,
+          "fixes_produced": 25,
+          "no_fix": 20,
           "judge_unsure": 0,
           "unreadable": 0,
           "by_how": {
-            "canonical": 0,
+            "canonical": 14,
             "request": 0,
-            "judged": 0
+            "judged": 4
           },
           "disagreed_by_how": {
             "canonical": 0,
             "request": 0,
-            "judged": 0
+            "judged": 7
           },
           "target": {
             "text": "60% or better",
             "value": 0.6,
             "better": "higher"
-          },
-          "missing": "the scored pairs of the branch-drift backtest"
+          }
         },
         "false_fix_rate": {
           "k": 0,
@@ -794,27 +485,27 @@
           "missing": "a review CSV (`id,kind,agree,note`) with rows of kind `abstention`"
         },
         "cost_and_speed": {
-          "n": 0,
-          "sessions": 0,
-          "verified_fixes": 0,
+          "n": 31,
+          "sessions": 31,
+          "verified_fixes": 30,
           "totals": {
-            "usd": null,
-            "turns": null,
-            "input_tokens": null,
-            "output_tokens": null,
-            "thinking_tokens": null,
-            "cached_input_tokens": null,
-            "seconds": null,
-            "tokens": null
+            "usd": 0.083246,
+            "turns": 95,
+            "input_tokens": 193897,
+            "output_tokens": 10032,
+            "thinking_tokens": 0,
+            "cached_input_tokens": 4043,
+            "seconds": 824.21,
+            "tokens": 203929
           },
           "known": {
-            "usd": null,
-            "turns": null,
-            "input_tokens": null,
-            "output_tokens": null,
-            "thinking_tokens": null,
-            "cached_input_tokens": null,
-            "seconds": null
+            "usd": 0.083246,
+            "turns": 95,
+            "input_tokens": 193897,
+            "output_tokens": 10032,
+            "thinking_tokens": 0,
+            "cached_input_tokens": 4043,
+            "seconds": 824.21
           },
           "sessions_without": {
             "usd": 0,
@@ -827,43 +518,42 @@
           },
           "sessions_without_price": 0,
           "per_verified_fix": {
-            "usd": null,
-            "turns": null,
-            "input_tokens": null,
-            "output_tokens": null,
-            "thinking_tokens": null,
-            "cached_input_tokens": null,
-            "seconds": null,
-            "tokens": null
+            "usd": 0.002775,
+            "turns": 3.166667,
+            "input_tokens": 6463.233333,
+            "output_tokens": 334.4,
+            "thinking_tokens": 0.0,
+            "cached_input_tokens": 134.766667,
+            "seconds": 27.473667,
+            "tokens": 6797.633333
           },
           "target": {
             "text": "Reported per ablation arm",
             "value": null,
             "better": null
-          },
-          "missing": "a records file with `repair` sections, as `docproof fix` writes"
+          }
         }
       },
-      "usd_per_verified_fix": null,
+      "usd_per_verified_fix": 0.003772,
       "judge": {
         "model": "gemini-3.5-flash-lite",
-        "cases": 0,
+        "cases": 11,
         "verdicts": {
-          "equivalent": 0,
-          "different": 0,
+          "equivalent": 4,
+          "different": 7,
           "unsure": 0
         },
         "errors": 0,
         "cost": {
           "model": "gemini-3.5-flash-lite",
-          "usd": 0.0,
-          "turns": 0,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "usd": 0.004002,
+          "turns": 11,
+          "input_tokens": 9157,
+          "output_tokens": 502,
           "thinking_tokens": 0,
           "cached_input_tokens": 0
         },
-        "cases_file": ".docproof\\eval\\arms\\A1-judged.jsonl"
+        "cases_file": ".docproof\\eval\\arms\\A0-judged.jsonl"
       }
     },
     "A2": {
@@ -873,125 +563,127 @@
         "triage": "rules and SIE",
         "repair": "gemini-3.5-flash-lite"
       },
-      "snippets": 106,
+      "snippets": 84,
       "triage": {
         "routes": {
-          "human": 41,
-          "repair": 28,
-          "report": 37
+          "human": 5,
+          "repair": 38,
+          "report": 41
         },
         "classes": {
-          "doc_bug": 68,
-          "needs_credentials": 15,
-          "needs_fixture": 5,
-          "placeholder": 18
+          "doc_bug": 38,
+          "needs_credentials": 9,
+          "needs_fixture": 31,
+          "placeholder": 6
         },
         "errors": 0,
         "cost": {}
       },
       "repair": {
-        "sessions": 28,
+        "sessions": 38,
         "statuses": {
-          "failed": 28
+          "failed": 3,
+          "fixed": 33,
+          "needs_human": 2
         },
-        "verified": 0,
+        "verified": 33,
         "evidence_sources": {
-          "sie": 28
+          "sie": 38
         }
       },
       "sie_calls": {
-        "triage": 104,
-        "retrieval": 111,
-        "total": 215
+        "triage": 30,
+        "retrieval": 135,
+        "total": 165
       },
-      "seconds": 116.8,
+      "seconds": 452.4,
       "usd": {
         "triage": 0.0,
-        "repair": 0.0,
-        "total": 0.0,
+        "repair": 0.086963,
+        "total": 0.086963,
         "sie_not_priced": true
       },
       "metrics": {
         "triage_accuracy": {
-          "k": 9,
-          "n": 10,
-          "rate": 0.9,
-          "low": 0.595844,
-          "high": 0.982124,
+          "k": 35,
+          "n": 36,
+          "rate": 0.972222,
+          "low": 0.8583,
+          "high": 0.99508,
           "class_accuracy": {
-            "k": 9,
-            "n": 10,
-            "rate": 0.9,
-            "low": 0.595844,
-            "high": 0.982124
+            "k": 35,
+            "n": 36,
+            "rate": 0.972222,
+            "low": 0.8583,
+            "high": 0.99508
           },
           "doc_bug_accuracy": {
-            "k": 9,
-            "n": 10,
-            "rate": 0.9,
-            "low": 0.595844,
-            "high": 0.982124
+            "k": 35,
+            "n": 36,
+            "rate": 0.972222,
+            "low": 0.8583,
+            "high": 0.99508
           },
           "precision": {
-            "k": 2,
-            "n": 2,
+            "k": 3,
+            "n": 3,
             "rate": 1.0,
-            "low": 0.342372,
+            "low": 0.438494,
             "high": 1.0
           },
           "recall": {
-            "k": 2,
-            "n": 3,
-            "rate": 0.666667,
-            "low": 0.207655,
-            "high": 0.93851
+            "k": 3,
+            "n": 4,
+            "rate": 0.75,
+            "low": 0.300636,
+            "high": 0.954414
           },
           "of_decided": {
             "class_accuracy": {
-              "k": 9,
-              "n": 10,
-              "rate": 0.9,
-              "low": 0.595844,
-              "high": 0.982124
+              "k": 35,
+              "n": 36,
+              "rate": 0.972222,
+              "low": 0.8583,
+              "high": 0.99508
             },
             "doc_bug_accuracy": {
-              "k": 9,
-              "n": 10,
-              "rate": 0.9,
-              "low": 0.595844,
-              "high": 0.982124
+              "k": 35,
+              "n": 36,
+              "rate": 0.972222,
+              "low": 0.8583,
+              "high": 0.99508
             },
             "recall": {
-              "k": 2,
-              "n": 3,
-              "rate": 0.666667,
-              "low": 0.207655,
-              "high": 0.93851
+              "k": 3,
+              "n": 4,
+              "rate": 0.75,
+              "low": 0.300636,
+              "high": 0.954414
             }
           },
           "confusion": {
             "doc_bug": {
-              "doc_bug": 2,
+              "doc_bug": 3,
               "needs_credentials": 1
             },
             "placeholder": {
-              "placeholder": 2
+              "placeholder": 1
             },
             "needs_fixture": {
-              "needs_fixture": 5
+              "needs_fixture": 31
             }
           },
           "doc_bug_counts": {
-            "tp": 2,
+            "tp": 3,
             "fp": 0,
             "fn": 1,
-            "tn": 7,
+            "tn": 32,
             "undecided_doc_bug": 0,
             "undecided_other": 0
           },
           "labels": 72,
           "no_triage": 0,
-          "no_record": 62,
+          "no_record": 36,
           "other_target": 0,
           "unreadable_labels": 0,
           "target": {
@@ -1001,25 +693,28 @@
           }
         },
         "verified_fix_rate": {
-          "k": 0,
-          "n": 40,
-          "rate": 0.0,
-          "low": 0.0,
-          "high": 0.087625,
-          "model_unavailable": 28,
-          "by_level": {},
+          "k": 33,
+          "n": 35,
+          "rate": 0.942857,
+          "low": 0.813926,
+          "high": 0.984187,
+          "model_unavailable": 3,
+          "by_level": {
+            "V1": 33
+          },
           "unverified_fixes": 0,
           "fixes_outside_triage": 0,
           "labeled": {
-            "k": 0,
-            "n": 2,
-            "rate": 0.0,
-            "low": 0.0,
-            "high": 0.657628,
-            "no_record": 62,
+            "k": 3,
+            "n": 4,
+            "rate": 0.75,
+            "low": 0.300636,
+            "high": 0.954414,
+            "no_record": 36,
             "other_target": 0,
             "unreadable_labels": 0
           },
+          "repair_ran": true,
           "target": {
             "text": "70% or better",
             "value": 0.7,
@@ -1027,46 +722,45 @@
           }
         },
         "maintainer_agreement": {
-          "k": 0,
-          "n": 0,
-          "rate": null,
-          "low": 0.0,
-          "high": 1.0,
+          "k": 20,
+          "n": 28,
+          "rate": 0.714286,
+          "low": 0.529404,
+          "high": 0.847462,
           "of_fixes_produced": {
-            "k": 0,
-            "n": 0,
-            "rate": null,
-            "low": 0.0,
-            "high": 1.0
+            "k": 20,
+            "n": 28,
+            "rate": 0.714286,
+            "low": 0.529404,
+            "high": 0.847462
           },
           "of_all_pairs": {
-            "k": 0,
-            "n": 91,
-            "rate": 0.0,
-            "low": 0.0,
-            "high": 0.040505
+            "k": 20,
+            "n": 45,
+            "rate": 0.444444,
+            "low": 0.309387,
+            "high": 0.588241
           },
-          "pairs": 91,
-          "fixes_produced": 0,
-          "no_fix": 91,
-          "judge_unsure": 0,
+          "pairs": 45,
+          "fixes_produced": 28,
+          "no_fix": 17,
+          "judge_unsure": 5,
           "unreadable": 0,
           "by_how": {
-            "canonical": 0,
+            "canonical": 15,
             "request": 0,
-            "judged": 0
+            "judged": 5
           },
           "disagreed_by_how": {
             "canonical": 0,
             "request": 0,
-            "judged": 0
+            "judged": 3
           },
           "target": {
             "text": "60% or better",
             "value": 0.6,
             "better": "higher"
-          },
-          "missing": "the scored pairs of the branch-drift backtest"
+          }
         },
         "false_fix_rate": {
           "k": 0,
@@ -1100,27 +794,27 @@
           "missing": "a review CSV (`id,kind,agree,note`) with rows of kind `abstention`"
         },
         "cost_and_speed": {
-          "n": 28,
-          "sessions": 28,
-          "verified_fixes": 0,
+          "n": 38,
+          "sessions": 38,
+          "verified_fixes": 33,
           "totals": {
-            "usd": 0.0,
-            "turns": 0,
-            "input_tokens": 0,
-            "output_tokens": 0,
+            "usd": 0.086963,
+            "turns": 108,
+            "input_tokens": 198262,
+            "output_tokens": 10994,
             "thinking_tokens": 0,
             "cached_input_tokens": 0,
-            "seconds": 136.08,
-            "tokens": 0
+            "seconds": 586.52,
+            "tokens": 209256
           },
           "known": {
-            "usd": 0.0,
-            "turns": 0,
-            "input_tokens": 0,
-            "output_tokens": 0,
+            "usd": 0.086963,
+            "turns": 108,
+            "input_tokens": 198262,
+            "output_tokens": 10994,
             "thinking_tokens": 0,
             "cached_input_tokens": 0,
-            "seconds": 136.08
+            "seconds": 586.52
           },
           "sessions_without": {
             "usd": 0,
@@ -1133,14 +827,14 @@
           },
           "sessions_without_price": 0,
           "per_verified_fix": {
-            "usd": null,
-            "turns": null,
-            "input_tokens": null,
-            "output_tokens": null,
-            "thinking_tokens": null,
-            "cached_input_tokens": null,
-            "seconds": null,
-            "tokens": null
+            "usd": 0.002635,
+            "turns": 3.272727,
+            "input_tokens": 6007.939394,
+            "output_tokens": 333.151515,
+            "thinking_tokens": 0.0,
+            "cached_input_tokens": 0.0,
+            "seconds": 17.773333,
+            "tokens": 6341.090909
           },
           "target": {
             "text": "Reported per ablation arm",
@@ -1149,22 +843,22 @@
           }
         }
       },
-      "usd_per_verified_fix": null,
+      "usd_per_verified_fix": 0.002635,
       "judge": {
         "model": "gemini-3.5-flash-lite",
-        "cases": 0,
+        "cases": 13,
         "verdicts": {
-          "equivalent": 0,
-          "different": 0,
-          "unsure": 0
+          "equivalent": 5,
+          "different": 3,
+          "unsure": 5
         },
-        "errors": 0,
+        "errors": 5,
         "cost": {
           "model": "gemini-3.5-flash-lite",
-          "usd": 0.0,
-          "turns": 0,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "usd": 0.002725,
+          "turns": 8,
+          "input_tokens": 6233,
+          "output_tokens": 342,
           "thinking_tokens": 0,
           "cached_input_tokens": 0
         },

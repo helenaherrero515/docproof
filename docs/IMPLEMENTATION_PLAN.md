@@ -14,9 +14,10 @@ What to build is in [PRD.md](PRD.md); how it fits together is in [ARCHITECTURE.m
 - **Day 3 exit check: half.** The blocked action and the "not sure" are in the audit log: the planted line is withheld with a `deny` line, and two fixes under the intent threshold have `ask` lines. Case 3 runs from PDF but not to a PR. SIE's real conversion fenced none of the commands, so ingest now recovers `$ aws` lines from paragraphs (D-62). `aws ecr get-login` then fails under CLI v2; SIE's classifier calls it a doc bug, but Decide gives 0.55, so it goes to a person, not to repair (D-63).
 - **What ran for real on day 3.** A V2 scan against Moto: on 182 sampled commands that passed V1, 38 executed and 92 hit an API Moto lacks. The 800-command sample under AWS CLI 2.43.2: 723 accepted against 722 under 1.46.3, three commands differ. The case 3 commands under both CLIs: `aws ecr get-login` is accepted by v1 and rejected by v2. The `lambda invoke` payload the plan named is accepted by both at V1, so it is a known gap, not a demo fix (D-41 in [DECISIONS.md](DECISIONS.md)).
 - **What the service models changed (day 2).** With them, the rules settle 68 of the sample's 73 failures instead of 65: 64 that are not doc bugs and 4 that are (redshift, omics, lakeformation, codecommit merge). 5 stay undecided for model triage or a person. The documented output of 4,552 commands in the corpus was compared with the model's output shape; 100 have keys the model lacks, not yet reviewed by hand.
-- **Day 4 exit check: half.** "`docproof eval` regenerates the README table and a video draft exists." The live eval on December 7 rewrote the table with measured numbers: triage 70 of 72 against the pilot's hand triage, and arm A0 25 of 31 verified at V1, 14 of 24 matching the maintainers. Arms A1 and A2 ran out of free-tier quota, and the table says so. No video yet.
+- **Day 4 exit check: passed.** "`docproof eval` regenerates the README table and a video draft exists." The live eval on December 7 rewrote the table with measured numbers: triage 70 of 72 against the pilot's hand triage, and arm A0 25 of 31 verified at V1, 14 of 24 matching the maintainers; arms A1 and A2 ran out of free-tier quota. The video was recorded and submitted on December 7, and the December 9 eval rewrote the table again (below).
 - **What day 4 added.** The repair agent moved to Gemini: DocProof's own loop over stateless `generateContent`, four function declarations, nothing else (D-51). Evidence goes through the SIE index (BGE-M3 dense and SPLADE sparse, fused by rank) and the Qwen3 reranker, with the service models as fallback. `eval/metrics.py` computes every metric with a Wilson interval and writes JSON, a Markdown table and an SVG chart. `eval/ablate.py` runs arms A0, A1 and A2 on the same failures. `eval/backtest.py` builds the branch-drift answer key, run in full against both CLIs: 96 pairs, 91 scorable. `eval/judge.py` judges the fixes the canonical test misses. `report/html.py` writes a static page with no scripts.
 - **What December 7 added.** Notebook ingest, page fixtures, the version matrix, the retired model-id check, changelog and migration evidence, a retrieval measure on the backtest pairs, and labels taken from the pilot's hand triage (D-65 to D-68).
+- **What December 9 added.** `python -m docproof.eval.decide_check` found SIE Decide ranking doc bugs below other failures (AUC 0.19 and 0.09 on the two halves of 168 failures with known answers), so SIE triage now repairs a Classify `doc_bug` only when the CLI's parser also rejected the command (D-70): on the test half, 38 of 52 doc bugs reach repair instead of 17, and none of the 32 other failures. The ablation on that half, both arms repairing with `gemini-3.5-flash-lite`: A2 (rules, SIE triage and evidence) fixed and verified 33 of 52 doc bugs, 20 of 28 fixes matching the maintainers, $0.0026 per verified fix; A0 (one Gemini model, no SIE) 30 of 52, 18 of 25, $0.0038. Neither sent a failure that is not a doc bug to repair. `GEMINI_RPM` paces Gemini calls under the free tier's per-minute limit, which had cost A0 36 triage calls, and `docproof eval --arms-from` reruns one arm and keeps the others. Case 3 was rerun: fixed to `ecr get-login-password` at V1, sent to a person by its prose check (0.60).
 
 ### Functional requirements, December 7
 
@@ -31,10 +32,10 @@ Each row is checked against the acceptance test in [PRD.md](PRD.md#functional).
 | FR-5 | Triage accuracy meets the target | Met, in-sample | 70 of 72, 97.2% (90.4 to 99.2), against 72 labels from the pilot's hand triage (D-68). The rules were written on the same pilot failures, so it is not a held-out figure; the 200 fresh labels are not made |
 | FR-6 | Top 3 hold the fix evidence for 70% or more of backtest bugs | Met | 88 of 91 scorable pairs, 96.7% (90.8 to 98.9), SIE index and reranker live (`python -m docproof.eval.retrieval`). Sources: service models, the CLI changelog and, for v2, its migration notes. Help text is not indexed |
 | FR-7 | The diff stays in the snippet and names its evidence | Met | Live: lakeformation and omics, one-line diffs citing the service model |
-| FR-8 | Every fix carries a level; low confidence goes to a person | Met | Live: V0 then V1 reruns; omics (prose 0.56) and case 3 (Decide 0.55) went to a person |
+| FR-8 | Every fix carries a level; low confidence goes to a person | Met | Live: V0 then V1 reruns; omics (prose 0.56) went to a person, and case 3 (Decide 0.55) on December 7; rerun on December 9 after D-70, case 3 is fixed at V1 and its prose check (0.60) sends it to a person |
 | FR-9 | Status, class, level, evidence, cost per snippet | Met | JSON, Markdown and HTML of the live run |
 | FR-10 | Nothing pushed without a recorded approval | Met for the guard | Checked on a throwaway copy: `pr` commits, then the push is denied without approval. A PR to a real fork is the maintainer's step |
-| FR-11 | One command reproduces the README numbers | Met for A0 | `docproof eval ... --arms A0,A1,A2 --readme README.md` wrote the table. Repair and judge on `gemini-3.5-flash-lite`; its daily quota ran out during A0, so A1 and A2 are marked as refused, not measured. Rerunning needs a fresh quota or billing |
+| FR-11 | One command reproduces the README numbers | Met for A0 and A2 | `docproof eval ... --arms A0,A2 --readme README.md` on the held-out half (December 9), with `GEMINI_RPM=14`, repair and judge on `gemini-3.5-flash-lite`; A0 was rerun alone and A2 kept with `--arms-from`. The two arms took about 310 Gemini requests (A0 84 triage, 95 repair turns and 11 judge calls; A2 108 and 13) of the free tier's 500 a day. A1 is not run |
 | FR-12 | `lambda/invoke.rst` flagged as v2-only | Met | `scan --also-target awscli==2.43.2`: `lambda/invoke.rst#0` and `#1` get `version_only` 2.43.2 (D-66) |
 | FR-13 | A retired id flagged and its replacement proposed | Met offline | Rule `retired_model_id` and a pinned model table; the Models API is used when `ANTHROPIC_API_KEY` is set, which it was not here (D-67) |
 
@@ -132,7 +133,7 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [x] Planted injection line and the screen, rules first and Guard second (SR-5)
 - [x] `report/json_report.py` and `docproof report` (moved up from day 4)
 - [x] `docproof label`
-- [ ] Case 3 from PDF to PR in one real run. Ran live on December 7 from PDF to triage; `ecr get-login` went to a person, not to repair (D-63)
+- [ ] Case 3 from PDF to PR in one real run. Ran live on December 7 from PDF to triage; `ecr get-login` went to a person, not to repair (D-63). Rerun on December 9 after D-70: repaired to `ecr get-login-password` and verified at V1, then sent to a person by the prose check (0.60), so still no PR
 - [ ] First 100 hand labels
 - [ ] Kiro RSVP form (closes December 5)
 
@@ -146,9 +147,9 @@ Solo, the table order is also the priority order. With a teammate, split it as d
 - [x] `eval/metrics.py`: every metric with Wilson intervals (FR-11)
 - [x] `report/html.py` (FR-9): a static page, no scripts, every value escaped
 - [x] `docproof eval`: metrics, arms, and the README table between its markers
-- [ ] Run the arms and the backtest scoring live. Needs both keys and the labels
-- [ ] README: numbers, ablation table, SIE models and where each runs, closest product
-- [ ] Record the four-minute video ([DEMO.md](DEMO.md))
+- [x] Run the arms and the backtest scoring live. A0 on December 7; A0 and A2 on the held-out half on December 9. A1 is not run: with repair on Flash-Lite it equals A0
+- [x] README: numbers, ablation table, SIE models and where each runs, closest product
+- [x] Record the four-minute video ([DEMO.md](DEMO.md))
 
 ### Day 5, Mon Dec 7: buffer and submit
 

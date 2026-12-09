@@ -46,10 +46,12 @@ Price alone is not the argument for SIE (Flash-Lite triage costs a cent or two f
 How the arms are run (`docproof/eval/ablate.py`):
 
 - **Same inputs.** Every arm gets the same failures (a scan's failed commands, `--limit` drawn with a seed, plus the broken sides of the backtest pairs) with any earlier triage, repair and verification taken off.
-- **A0 and A1 triage without the rules.** The model reads the command, the error and the full reference and answers with a class and a probability that the doc is wrong, as JSON fixed by a schema; the request has no tools. A2 is the pipeline's own triage: the rules, then Classify and Decide.
+- **A0 and A1 triage without the rules.** The model reads the command, the error and the full reference and answers with a class and a probability that the doc is wrong, as JSON fixed by a schema; the request has no tools. A2 is the pipeline's own triage: the rules, then Classify, with the CLI's parser as the second witness a `doc_bug` needs before repair (D-70). Before D-70 it also asked Decide, whose probability ranked doc bugs below other failures.
 - **"Full help text" is the full reference from the service models:** the command's own operation and every operation of its service that takes the options it was refused, each described in full, on the bug card as one chunk. A2 gets at most three chunks from the index and the reranker.
 - **Same routing and the same repair.** All arms route with `triage.classify.route` and repair through the same session, policy, screen, audit log, sandbox and independent rerun as `docproof fix`.
 - **What each arm reports:** its metrics, triage calls with tokens and dollars, repair sessions by status, SIE calls for triage and for retrieval, wall time, and dollars per verified fix with triage included. SIE calls are counted, not priced. An arm that cannot run (no key, no sandbox) is listed with the reason, never left out.
+- **On the free tier, set `GEMINI_RPM`.** `gemini-3.5-flash-lite` allows 15 requests a minute; above that the API answers 429 and the arm loses triage calls and sessions to the quota, not to the model. `GEMINI_RPM=14` spaces every Gemini call of the run. `--arms-from` keeps the arms of an earlier `results.json`, so one arm can be rerun without spending the others' quota again.
+- **Held out from the routing choice.** D-70 changed the routing after measuring it, so the ablation that reports it runs on the test half of `decide_check`'s seeded split only (48 drift pairs and 36 labeled pilot failures); the choice was made on the calibration half.
 
 ## The harness
 
