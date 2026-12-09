@@ -228,6 +228,13 @@ def test_fix_stops_without_an_api_key(workspace, sessions, monkeypatch, capsys):
     assert sessions == []
 
 
+def test_fix_stops_on_a_gemini_rpm_that_is_not_a_number(workspace, sessions, monkeypatch, capsys):
+    monkeypatch.setenv("GEMINI_RPM", "fast")
+    assert fix() == 1
+    assert "GEMINI_RPM must be a positive number" in capsys.readouterr().err
+    assert sessions == []
+
+
 def test_fix_reads_the_api_key_from_dot_env_without_replacing_one_that_is_set(
     workspace, sessions, monkeypatch
 ):

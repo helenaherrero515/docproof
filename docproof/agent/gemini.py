@@ -9,13 +9,22 @@ session loop in `docproof.agent.repair` and the tests never touch an SDK type. T
 imported only inside `client`.
 
 Prices are a table in this file because the API reports tokens, not dollars. A model that
-is not in the table costs "unknown" (`usd` is None), never zero."""
+is not in the table costs "unknown" (`usd` is None), never zero.
 
+`GEMINI_RPM` paces the calls: with it set, the calls of the whole process start at least
+60/RPM seconds apart, whichever session or arm makes them. The free tier allows 15 a
+minute on `gemini-3.5-flash-lite`; without pacing, a run at concurrency 2 or more loses
+calls to 429 errors that the SDK's own retries do not outlast."""
+
+import asyncio
 import os
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
 API_KEY_ENV = "GEMINI_API_KEY"
+RPM_ENV = "GEMINI_RPM"
 
 REPAIR_MODEL = "gemini-3.8-flash"  # the repair agent
 TRIAGE_MODEL = "gemini-3.5-flash-lite"  # the cheap-triage arm of the ablation (A1)
@@ -133,11 +142,53 @@ def client(key: str | None = None) -> Any:
     return genai.Client(api_key=key, http_options=options)
 
 
+def requests_per_minute() -> float | None:
+    """`GEMINI_RPM` as a number, or None when it is unset or empty. Raises ValueError for
+    anything that is not a positive number."""
+    raw = os.environ.get(RPM_ENV, "").strip()
+    if not raw:
+        return None
+    try:
+        rpm = float(raw)
+    except ValueError:
+        rpm = 0.0
+    if not rpm > 0 or rpm == float("inf"):
+        raise ValueError(f"{RPM_ENV} must be a positive number of requests a minute, not {raw!r}")
+    return rpm
+
+
+class Pacer:
+    """Hands out start times at least `60 / rpm` seconds apart. Thread-safe, so the event
+    loops of several arms share one pace."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._next = float("-inf")
+
+    def wait(self, rpm: float) -> float:
+        """Seconds the caller must wait before its call starts; books that slot."""
+        with self._lock:
+            now = self._clock()
+            start = max(now, self._next)
+            self._next = start + 60.0 / rpm
+            return start - now
+
+
+PACER = Pacer()
+
+
 async def generate(
     api: Any, *, model: str, contents: list, config: dict, usage: Usage | None = None
 ) -> Reply:
-    """One `generateContent` call. Adds the call's tokens to `usage` and returns the turn.
-    Raises what the SDK raises."""
+    """One `generateContent` call, after the wait `GEMINI_RPM` asks for. Adds the call's
+    tokens to `usage` and returns the turn. Raises what the SDK raises, and ValueError for
+    a `GEMINI_RPM` that is not a positive number."""
+    rpm = requests_per_minute()
+    if rpm is not None:
+        delay = PACER.wait(rpm)
+        if delay > 0:
+            await asyncio.sleep(delay)
     response = await api.aio.models.generate_content(model=model, contents=contents, config=config)
     if usage is not None:
         usage.add(getattr(response, "usage_metadata", None))

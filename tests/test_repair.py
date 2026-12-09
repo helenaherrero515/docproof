@@ -720,5 +720,48 @@ def test_the_client_is_built_with_an_explicit_key(monkeypatch):
         gemini.client()
 
 
+@pytest.mark.parametrize("raw, rpm", [("", None), ("  ", None), ("14", 14.0), (" 7.5 ", 7.5)])
+def test_gemini_rpm_is_read_from_the_environment(monkeypatch, raw, rpm):
+    monkeypatch.setenv("GEMINI_RPM", raw)
+    assert gemini.requests_per_minute() == rpm
+
+
+@pytest.mark.parametrize("raw", ["0", "-3", "fast", "nan", "inf"])
+def test_a_gemini_rpm_that_is_not_a_positive_number_is_refused(monkeypatch, raw):
+    monkeypatch.setenv("GEMINI_RPM", raw)
+    with pytest.raises(ValueError, match="GEMINI_RPM must be a positive number"):
+        gemini.requests_per_minute()
+
+
+def test_the_pacer_spaces_calls_60_over_rpm_seconds_apart():
+    now = [100.0]
+    pacer = gemini.Pacer(clock=lambda: now[0])
+    assert [pacer.wait(15) for _ in range(3)] == [0.0, 4.0, 8.0]
+    now[0] = 120.0  # long after the booked slots: no wait, and the next is 4s on
+    assert (pacer.wait(15), pacer.wait(15)) == (0.0, 4.0)
+
+
+def test_generate_waits_its_turn_only_when_gemini_rpm_is_set(monkeypatch):
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(gemini.asyncio, "sleep", sleep)
+    monkeypatch.setattr(gemini, "PACER", gemini.Pacer(clock=lambda: 0.0))
+    client = FakeClient([turn(text="ok")])
+
+    async def three_calls():
+        for _ in range(3):
+            await gemini.generate(client, model="m", contents=[], config={})
+
+    monkeypatch.delenv("GEMINI_RPM", raising=False)
+    asyncio.run(three_calls())
+    assert waits == [] and len(client.requests) == 3
+    monkeypatch.setenv("GEMINI_RPM", "30")
+    asyncio.run(three_calls())
+    assert waits == [2.0, 4.0] and len(client.requests) == 6
+
+
 def test_session_seam_matches_the_real_session():
     assert repair_module.repair.__kwdefaults__["session"] is run_session

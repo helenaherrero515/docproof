@@ -114,6 +114,14 @@ def test_arms_without_a_gemini_key_are_listed_as_not_run(workspace, capsys):
     assert "A0: not run (GEMINI_API_KEY is not set)" in capsys.readouterr().out
 
 
+def test_arms_are_not_run_with_a_gemini_rpm_that_is_not_a_number(workspace, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_RPM", "0")
+    assert evaluate("--arms", "A0") == 0
+    results = json.loads((workspace / "out" / "results.json").read_text(encoding="utf-8"))
+    assert "GEMINI_RPM must be a positive number" in results["arms"]["A0"]["skipped"]
+
+
 def test_arms_from_an_earlier_run_are_shown_and_a_run_now_replaces_its_namesake(workspace):
     earlier = workspace / "earlier.json"
     earlier.write_text(

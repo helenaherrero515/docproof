@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from docproof import __version__, sandbox
-from docproof.agent.gemini import API_KEY_ENV, JUDGE_MODEL, REPAIR_MODEL
+from docproof.agent.gemini import API_KEY_ENV, JUDGE_MODEL, REPAIR_MODEL, requests_per_minute
 from docproof.extract import facts, shell
 from docproof.ingest import ingest_path
 from docproof.retrieve.sources import anthropic_models, aws
@@ -716,6 +716,11 @@ def fix(args: argparse.Namespace) -> int:
         print(f"docproof fix: {API_KEY_ENV} is not set (see .env.example)", file=sys.stderr)
         return 1
     try:
+        requests_per_minute()
+    except ValueError as error:
+        print(f"docproof fix: {error}", file=sys.stderr)
+        return 1
+    try:
         policy = Policy.load(args.policy)
     except PolicyError as error:
         print(f"docproof fix: {error}", file=sys.stderr)
@@ -1000,8 +1005,9 @@ def _run_arms(args, names, inputs, prose, labels, pairs) -> dict:
     if not os.environ.get(API_KEY_ENV, "").strip():
         return {name: {"skipped": f"{API_KEY_ENV} is not set"} for name in names}
     try:
+        gemini.requests_per_minute()
         policy = Policy.load(args.policy)
-    except PolicyError as error:
+    except (ValueError, PolicyError) as error:
         return {name: {"skipped": str(error)} for name in names}
     sie = None
     if os.environ.get("SIE_API_KEY", "").strip():
